@@ -88,22 +88,29 @@ test('both editing and removal are available directly in the gallery viewer', as
 });
 
 test('saving a photo in the walkthrough refreshes the same frame and its inspect action', async ({ page }) => {
-  test.setTimeout(140_000);
-  const photo = exhibitFixture.exhibits.find(({ id }) => id === exhibitFixture.finale.exhibitId)!;
+  test.setTimeout(75_000);
+  const photo = exhibitFixture.exhibits.find(({ anchor }) => anchor === 'EXHIBIT_02')!;
   const changes = await mockGallery(page, photo);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 640, height: 440 });
   await page.goto(origin);
   for (const name of ['Skip opening', 'Take the brass key', 'Go to pyramid door', 'Use brass key']) {
     await page.getByRole('button', { name, exact: true }).click();
   }
   await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible();
+  // Turn toward the first right-hand frame. The separate finale test walks the full hall.
+  const canvas = page.locator('.viewport canvas');
+  const touch = { pointerType: 'touch', pointerId: 1, button: 0, clientY: 250 };
+  await canvas.dispatchEvent('pointerdown', { ...touch, clientX: 360 });
+  await canvas.dispatchEvent('pointermove', { ...touch, clientX: 572 });
+  await canvas.dispatchEvent('pointerup', { ...touch, clientX: 572 });
   const inspect = page.getByRole('button', { name: new RegExp(photo.title) });
   await page.keyboard.down('w');
-  try { await expect(inspect).toBeVisible({ timeout: 95_000 }); }
+  try { await expect(inspect).toBeVisible({ timeout: 25_000 }); }
   finally { await page.keyboard.up('w'); }
   await inspect.click();
   const panel = page.getByRole('dialog');
-  const updated = 'The last light by the lake';
+  const updated = 'Coffee after closing';
   await panel.getByRole('button', { name: 'Edit photo', exact: true }).click();
   await panel.getByLabel('Title', { exact: true }).fill(updated);
   await panel.getByRole('button', { name: 'Save changes' }).click();
@@ -113,7 +120,5 @@ test('saving a photo in the walkthrough refreshes the same frame and its inspect
   await expect(updatedInspect).toBeFocused();
   await updatedInspect.click();
   await expect(panel.getByRole('heading', { name: updated })).toBeVisible();
-  await panel.getByRole('button', { name: 'Read the letter' }).click();
-  await expect(panel.getByRole('heading', { name: 'A Letter for You' })).toBeVisible();
   expect(changes.saves).toBe(1);
 });

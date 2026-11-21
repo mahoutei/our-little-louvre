@@ -6,6 +6,7 @@ A phone-first, first-person museum for two. Enter through the blue-hour courtyar
 
 - Opening the museum requires a magic link sent to one of two addresses: `OWNER_EMAIL` and `PARTNER_EMAIL`. There are no public accounts and no strangers.
 - The invitation opens with three short lines. You can pause the opening, skip to the envelope, or browse photos right away. **Take the brass key** begins the courtyard visit.
+- Choose **Enable sound** on the invitation or in the **Visit menu** to hear courtyard air, the brass latch, and quiet gallery ambience. The room quiets as you read the letter.
 - The **Private studio** at `/studio` is where either of you can upload a photograph, edit its label, remove it, rewrite the letter, and change the name shown on your labels.
 - Open a photo during the walkthrough or in **Browse photos** to use **Edit photo** or **Remove photo** directly. Edits appear in the same frame.
 - New photographs hang in the **New Wing**, through the spotlit arch on the right just before the letter exhibit. The same photos are available under **Browse photos**. New photos fill free frames before another room opens, up to six frames per room and 24 rooms.

@@ -14,13 +14,14 @@ type Props = {
   startWithLetter?: boolean;
   focusFallback?: RefObject<HTMLElement | null>;
   onClose: () => void;
+  onLetterVisibilityChange?: (visible: boolean) => void;
   photoEditing?: {
     getToken: () => Promise<string | null>;
     onChange: (collection: Collection, removed: boolean) => void;
   };
 };
 
-export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, focusFallback, onClose, photoEditing }: Props) {
+export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, focusFallback, onClose, onLetterVisibilityChange, photoEditing }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -31,14 +32,17 @@ export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, fo
   const [editor, setEditor] = useState<typeof import('./ExhibitEditor')>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const readingLetter = showLetter && Boolean(letter);
 
   useMuseumMotion(dialog, () => {
-    if (showLetter && letter) {
-      gsap.from('.letter-body h2, .letter-body p', {
-        opacity: 0.45, y: 7, duration: 0.34, stagger: 0.045, ease: 'power2.out', clearProps: 'opacity,transform',
-      });
-    }
-  }, [showLetter, letter]);
+    if (readingLetter) gsap.from(title.current, { opacity: 0.5, duration: 0.32, ease: 'power2.out', clearProps: 'opacity' });
+  }, [readingLetter]);
+
+  useEffect(() => {
+    if (!readingLetter || !onLetterVisibilityChange) return;
+    onLetterVisibilityChange(true);
+    return () => onLetterVisibilityChange(false);
+  }, [readingLetter, onLetterVisibilityChange]);
 
   useEffect(() => {
     const element = dialog.current!;

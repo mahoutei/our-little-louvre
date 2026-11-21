@@ -128,6 +128,14 @@
   align-self: start;
 }
 
+.entry-key-light {
+  position: absolute;
+  inset: -65% -34% -48%;
+  opacity: 0.78;
+  background: radial-gradient(ellipse at 48% 50%, #ffe0a7a8, #e8a25230 42%, transparent 68%);
+  pointer-events: none;
+}
+
 .entry-key-object {
   position: absolute;
   inset: 14% 28% auto;
@@ -154,7 +162,13 @@
   gap: clamp(0.75rem, 2vw, 1.75rem);
 }
 
-.entry-controls > .masthead-link { margin-left: auto; }
+.entry-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.2rem clamp(0.7rem, 2vw, 1.55rem);
+  margin-inline-start: auto;
+}
 
 @media (max-height: 450px) {
   .entry-stage { padding-block: max(0.85rem, var(--safe-top)) 0.5rem; }

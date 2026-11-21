@@ -4,6 +4,7 @@ import { preload } from 'react-dom';
 import type { Collection, WingAlley } from '../shared/types';
 import { api } from './api/client';
 import { demoCollection } from './api/demo';
+import { useMuseumSound } from './audio/useMuseumSound';
 import { useAuth } from './auth/AuthProvider';
 import { parseCollection } from './exhibits/collection';
 import { ExhibitPanel } from './exhibits/ExhibitPanel';
@@ -21,12 +22,13 @@ const loadMuseum = () => import('./museum/Museum');
 const createMuseum = () => lazy(loadMuseum);
 type View = 'welcome' | 'museum' | 'photos';
 
-function RoomReveal() {
+function RoomReveal({ room }: { room: Room }) {
   const veil = useRef<HTMLDivElement>(null);
   useMuseumMotion(veil, () => {
-    gsap.fromTo(veil.current, { opacity: 0.78 }, { opacity: 0, duration: 0.54, ease: 'power2.out', clearProps: 'opacity' });
+    gsap.fromTo(veil.current, { opacity: room === 'gallery' ? 0.66 : 0.78 },
+      { opacity: 0, duration: 0.54, ease: 'power2.out', clearProps: 'opacity' });
   });
-  return <div ref={veil} className="room-reveal" aria-hidden="true" />;
+  return <div ref={veil} className={`room-reveal room-reveal--${room}`} aria-hidden="true" />;
 }
 
 class MuseumBoundary extends Component<{ children: ReactNode; onFailure: () => void }, { failed: boolean }> {
@@ -42,6 +44,12 @@ class MuseumBoundary extends Component<{ children: ReactNode; onFailure: () => v
 const ROOM_LABELS: Record<Room, { title: string; loading: string }> = {
   courtyard: { title: 'The Courtyard', loading: 'Opening the courtyard…' },
   gallery: { title: 'The Gallery of Us', loading: 'Opening the gallery…' },
+};
+const SOUND_ACTION = {
+  off: 'Enable sound',
+  loading: 'Cancel sound setup',
+  on: 'Turn sound off',
+  unavailable: 'Retry sound',
 };
 
 export function App() {
@@ -63,16 +71,21 @@ export function App() {
   const [atDoor, setAtDoor] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [readingLetter, setReadingLetter] = useState(false);
   const load = useRef<Promise<Collection> | undefined>(undefined);
   const returnFromPhotos = useRef<'welcome' | 'museum'>('welcome');
   const region = useRef<HTMLElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const hasLeftWelcome = useRef(false);
+  const unlockRequested = useRef(false);
   const retryAttempt = useRef(0);
   const manifest = collection?.manifest;
   const wing = collection?.wing;
   const wingRooms = useMemo(() => visibleWingRooms(wing), [wing]);
+  const { status: soundStatus, toggle: toggleSound, playLatch } = useMuseumSound(
+    view !== 'museum' || failed || !ready ? 'silent' : ready === 'gallery' && readingLetter ? 'letter' : ready,
+  );
 
   function showView(value: View) {
     if (value !== 'welcome') hasLeftWelcome.current = true;
@@ -145,6 +158,7 @@ export function App() {
 
   function welcome() {
     retryAttempt.current++;
+    unlockRequested.current = false;
     setRetrying(false);
     setVisited(false);
     setVisitWingRooms(undefined);
@@ -188,15 +202,29 @@ export function App() {
       return exhibit ? { ...current, exhibit } : undefined;
     });
   }
-  const unlockDoor = useCallback(() => setUnlocking(true), []);
+  const unlockDoor = useCallback(() => {
+    if (unlockRequested.current) return;
+    unlockRequested.current = true;
+    setUnlocking(true);
+    playLatch();
+  }, [playLatch]);
   const enterGallery = useCallback(() => {
     setRoom('gallery');
     setAtDoor(false);
     setUnlocking(false);
   }, []);
-  const failWalkthrough = useCallback(() => { setFailed(true); setReady(undefined); setVisited(false); setUnlocking(false); }, []);
+  const failWalkthrough = useCallback(() => {
+    unlockRequested.current = false;
+    setFailed(true);
+    setReady(undefined);
+    setVisited(false);
+    setUnlocking(false);
+  }, []);
   const loading = !failed && ready !== room;
   const roomLabel = ROOM_LABELS[room];
+  const soundControl = <button className="masthead-link" type="button" onClick={toggleSound}>
+    <Icon name="sound" size={17} /> {SOUND_ACTION[soundStatus]}
+  </button>;
 
   return (
     <div className={`app app--${view}`}>
@@ -217,6 +245,7 @@ export function App() {
               setMenuOpen(false);
               menuButton.current?.focus();
             }}><Icon name="reset" /> Reset view</button>
+            {soundControl}
             {!demo && <a className="masthead-link" href="/studio">Private studio</a>}
           </nav>
         </div> : <nav className="masthead-actions" aria-label="Museum">
@@ -224,7 +253,8 @@ export function App() {
           {!auth.demo && <a className="masthead-link masthead-link--quiet" href="/studio">Private studio</a>}
         </nav>}
       </header>}
-      {view === 'welcome' && <Welcome focusRegion={region} animateEntrance={!hasLeftWelcome.current} onStart={start} onBrowse={browse} />}
+      {view === 'welcome' && <Welcome focusRegion={region} animateEntrance={!hasLeftWelcome.current}
+        onStart={start} onBrowse={browse} soundControl={soundControl} />}
       {view === 'photos' && (
         <div className="photo-shell" ref={region as React.RefObject<HTMLDivElement>} tabIndex={-1}>
           {manifest ? <PhotoIndex manifest={manifest} wingRooms={wingRooms} onOpen={openExhibit} /> : <main id="main-content" className="center-state">
@@ -252,7 +282,7 @@ export function App() {
             </div>
           </div>}
           {!loading && !failed && <>
-            <RoomReveal key={room} />
+            <RoomReveal key={room} room={room} />
             <div className="scene-caption"><h1>{roomLabel.title}</h1></div>
             {room === 'courtyard' && <div className="scene-actions">
               <button className="button button--gold" type="button" disabled={unlocking}
@@ -266,6 +296,7 @@ export function App() {
         </main>
       )}
       {selection && <ExhibitPanel key={selection.exhibit.id} exhibit={selection.exhibit} startWithLetter={selection.letter} onClose={() => setSelection(undefined)}
+        onLetterVisibilityChange={setReadingLetter}
         focusFallback={region} photoEditing={demo ? undefined : { getToken, onChange: applyPhotoChange }}
         letter={selection.exhibit.id === manifest?.finale.exhibitId ? manifest.finale.letterParagraphs : undefined}
         letterTitle={manifest?.finale.letterTitle} />}

@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import type { Ref } from 'react';
 import { useThree } from '@react-three/fiber';
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, InstancedMesh, Mesh, Object3D, Vector3 } from 'three';
+import type { SpotLight } from 'three';
 import type { Room } from './layout';
 import { entranceZ, pyramid } from './layout';
 import { PyramidDoors } from './PyramidDoors';
@@ -21,14 +23,14 @@ export function Architecture({ room, scene }: { room: Room; scene: Object3D }) {
   return <primitive object={scene} />;
 }
 
-export function AimLight({ position, target, color, intensity, angle, distance }: {
+export function AimLight({ position, target, color, intensity, angle, distance, ref }: {
   position: [number, number, number]; target: [number, number, number]; color: string;
-  intensity: number; angle: number; distance: number;
+  intensity: number; angle: number; distance: number; ref?: Ref<SpotLight>;
 }) {
   const aim = useMemo(() => new Object3D(), []);
   return <>
     <primitive object={aim} position={target} />
-    <spotLight position={position} target={aim} color={color} intensity={intensity} angle={angle} distance={distance} decay={2} penumbra={0.83} />
+    <spotLight ref={ref} position={position} target={aim} color={color} intensity={intensity} angle={angle} distance={distance} decay={2} penumbra={0.83} />
   </>;
 }
 
@@ -167,6 +169,7 @@ function Pyramid() {
 }
 
 export function CourtyardLight({ unlocking, onDoorOpened }: { unlocking: boolean; onDoorOpened: () => void }) {
+  const thresholdLight = useRef<SpotLight>(null);
   return <>
     <Sky />
     <CourtyardReflection />
@@ -175,10 +178,10 @@ export function CourtyardLight({ unlocking, onDoorOpened }: { unlocking: boolean
       shadow-mapSize={[1024, 1024]} shadow-camera-left={-37} shadow-camera-right={37}
       shadow-camera-top={29} shadow-camera-bottom={-29} shadow-camera-far={110} shadow-normalBias={0.055} />
     {[-16, -8, 0, 8, 16].map((x) => <AimLight key={x} position={[x, 0.6, -12.6]} target={[x, 6.8, -16.5]} color="#ffbd76" intensity={122} angle={0.63} distance={20} />)}
-    <AimLight position={[0, 2, -1.4]} target={[0, 0, 5]} color="#ffb66b" intensity={111} angle={0.76} distance={14} />
+    <AimLight ref={thresholdLight} position={[0, 2, -1.4]} target={[0, 0, 5]} color="#ffb66b" intensity={111} angle={0.76} distance={14} />
     <AimLight position={[-0.86, 3.06, 4.47]} target={[0, 1.2, entranceZ]} color="#ffd6a7" intensity={49} angle={0.6} distance={7} />
     <Pyramid />
-    <PyramidDoors unlocking={unlocking} onOpened={onDoorOpened} />
+    <PyramidDoors unlocking={unlocking} thresholdLight={thresholdLight} onOpened={onDoorOpened} />
   </>;
 }
 

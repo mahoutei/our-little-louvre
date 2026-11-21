@@ -80,17 +80,69 @@ test('a failed courtyard load can be retried without reopening the invitation', 
 
 test('the rendered gallery is walkable and the finale opens in place', async ({ page }) => {
   // Software WebGL renders at a low frame rate; the finale is roughly 30 m from the entrance.
-  test.setTimeout(120_000);
+  test.setTimeout(135_000);
+  await page.addInitScript(() => {
+    const audio = { loops: 0, latches: 0, suspends: 0, resumes: 0, volumes: [] as number[] };
+    let output: GainNode | undefined;
+    Object.assign(window, { afterHoursAudio: audio, afterHoursOutput: () => output?.gain.value });
+    const createGain = AudioContext.prototype.createGain;
+    AudioContext.prototype.createGain = function () {
+      const gain = createGain.call(this);
+      output ??= gain;
+      return gain;
+    };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.loop) audio.loops++;
+      else audio.latches++;
+      return start.apply(this, args);
+    };
+    const suspend = AudioContext.prototype.suspend;
+    AudioContext.prototype.suspend = async function () {
+      await suspend.call(this);
+      audio.suspends++;
+    };
+    const resume = AudioContext.prototype.resume;
+    AudioContext.prototype.resume = async function () {
+      await resume.call(this);
+      audio.resumes++;
+    };
+    const fade = AudioParam.prototype.setTargetAtTime;
+    AudioParam.prototype.setTargetAtTime = function (...args) {
+      audio.volumes.push(args[0]);
+      return fade.apply(this, args);
+    };
+  });
+  const audio = () => page.evaluate(() => (window as unknown as {
+    afterHoursAudio: { loops: number; latches: number; suspends: number; resumes: number; volumes: number[] };
+  }).afterHoursAudio);
+  const outputVolume = () => page.evaluate(() => (window as unknown as { afterHoursOutput: () => number }).afterHoursOutput());
+  const setHidden = (hidden: boolean) => page.evaluate((hidden) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
   await page.goto('/');
+  await page.getByRole('button', { name: 'Enable sound' }).click();
+  await expect(page.getByRole('button', { name: 'Turn sound off' })).toBeVisible();
+  expect((await audio()).loops).toBe(0);
   await takeBrassKey(page);
   const goToDoor = page.getByRole('button', { name: 'Go to pyramid door' });
   await expect(goToDoor).toBeVisible();
+  await expect.poll(async () => (await audio()).loops).toBe(2);
+  const beforeBackground = await audio();
+  await setHidden(true);
+  await expect.poll(async () => (await audio()).suspends).toBeGreaterThan(beforeBackground.suspends);
+  await setHidden(false);
+  await expect.poll(async () => (await audio()).resumes).toBeGreaterThan(beforeBackground.resumes);
   await expect(page.getByRole('button', { name: 'Use brass key' })).toHaveCount(0);
   await goToDoor.click();
   await expect(page.getByRole('button', { name: 'Use brass key' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'The Courtyard' })).toBeVisible();
   await page.keyboard.press('e');
+  await page.keyboard.press('e');
   await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible();
+  await expect.poll(async () => (await audio()).latches).toBe(1);
+  await expect.poll(async () => (await audio()).volumes.at(-1)).toBeCloseTo(0.34);
   await page.mouse.click(400, 260);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -108,8 +160,17 @@ test('the rendered gallery is walkable and the finale opens in place', async ({ 
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Read the letter' }).click();
   await expect(dialog).toHaveAccessibleName('A Letter for You');
+  await expect(dialog.locator('.letter-body p').first()).toHaveCSS('opacity', '1');
+  await expect.poll(async () => (await audio()).volumes.at(-1)).toBeCloseTo(0.09);
   await page.keyboard.press('Escape');
   await expect(inspect).toBeFocused();
+  await expect.poll(async () => (await audio()).volumes.at(-1)).toBeCloseTo(0.34);
+  await page.getByRole('button', { name: 'Visit menu' }).click();
+  await page.getByRole('button', { name: 'Browse photos' }).click();
+  await expect.poll(outputVolume).toBe(0);
+  await page.getByRole('button', { name: 'Back to museum' }).click();
+  await expect.poll(outputVolume).toBe(1);
+  await expect(inspect).toBeVisible();
   await page.getByRole('button', { name: 'Visit menu' }).click();
   await page.getByRole('button', { name: 'Reset view' }).click();
   await expect(inspect).toHaveCount(0);

@@ -31,6 +31,8 @@ test('the phone walkthrough renders on input and goes idle in both rooms', async
   });
 
   await page.goto('/');
+  await page.getByRole('button', { name: 'Enable sound' }).click();
+  await expect(page.getByRole('button', { name: 'Turn sound off' })).toBeVisible();
   await page.getByRole('button', { name: 'Skip opening' }).click();
   await page.getByRole('button', { name: 'Take the brass key' }).click();
   await expect(page.getByRole('heading', { name: 'The Courtyard' })).toBeVisible({ timeout: 30_000 });
@@ -55,6 +57,9 @@ test('the phone walkthrough renders on input and goes idle in both rooms', async
   before = await drawCount(page);
   await page.getByRole('button', { name: 'Reset view' }).click();
   await expect.poll(() => drawCount(page)).toBeGreaterThan(before);
+  await page.getByRole('button', { name: 'Visit menu' }).click();
+  await page.getByRole('button', { name: 'Turn sound off' }).click();
+  await expect(page.getByRole('button', { name: 'Enable sound' })).toBeFocused();
 });
 
 test('the phone invitation uses the smaller desk image and defers 3D assets', async ({ page }) => {

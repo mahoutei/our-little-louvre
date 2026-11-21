@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { Icon } from './Icons';
 import { gsap, useMuseumMotion } from './motion';
 import './entry.css';
@@ -12,11 +12,12 @@ const OPENING_BEATS = [
 const BEAT_DURATION = 4000;
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
-export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse }: {
+export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse, soundControl }: {
   focusRegion: RefObject<HTMLElement | null>;
   animateEntrance: boolean;
   onStart: () => void;
   onBrowse: () => void;
+  soundControl: ReactNode;
 }) {
   const [beat, setBeat] = useState(animateEntrance ? 0 : OPENING_BEATS.length);
   const [paused, setPaused] = useState(false);
@@ -86,7 +87,9 @@ export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse }: {
   useMuseumMotion(focusRegion, () => {
     if (!animateEntrance) return;
     if (revealed) {
-      gsap.from('.entry-key-object', { y: 10, opacity: 0.28, duration: 0.48, ease: 'power2.out', clearProps: 'transform,opacity' });
+      gsap.timeline({ defaults: { duration: 0.48, ease: 'power2.out' } })
+        .from('.entry-key-light', { opacity: 0, clearProps: 'opacity' }, 0)
+        .from('.entry-key-object', { y: 10, opacity: 0.28, clearProps: 'transform,opacity' }, 0);
     } else {
       gsap.from('.entry-beat', { opacity: 0.14, duration: 0.38, ease: 'power2.out', clearProps: 'opacity' });
     }
@@ -106,7 +109,7 @@ export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse }: {
         <span className="envelope-sheet">
           <span className="envelope-flap" />
           {revealed
-            ? <span className="entry-key-object"><Icon name="key" size={76} /></span>
+            ? <><span className="entry-key-light" /><span className="entry-key-object"><Icon name="key" size={76} /></span></>
             : <span className="envelope-seal"><img src="/pyramid.svg" alt="" width="26" height="26" /></span>}
         </span>
       </div>
@@ -121,7 +124,10 @@ export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse }: {
           : <button className="masthead-link" onClick={() => setPaused((value) => !value)}>{paused ? 'Resume' : 'Pause'}</button>}
         <button className="masthead-link" onClick={() => moveToBeat(OPENING_BEATS.length, true)}>Skip opening</button>
       </div>}
-      <button className="masthead-link" onClick={onBrowse}><Icon name="collection" size={17} /> Browse photos</button>
+      <div className="entry-options">
+        {soundControl}
+        <button className="masthead-link" onClick={onBrowse}><Icon name="collection" size={17} /> Browse photos</button>
+      </div>
     </div>
   </main>;
 }

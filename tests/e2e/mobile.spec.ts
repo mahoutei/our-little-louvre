@@ -35,6 +35,9 @@ test('the phone visit menu and scene caption stay clear at each width and after 
     expect(studio.height).toBeGreaterThanOrEqual(44);
     expect(studio.width).toBeGreaterThanOrEqual(44);
     expect(studio.x + studio.width).toBeLessThanOrEqual(width - (landscape ? 44 : 0));
+    const sound = page.getByRole('button', { name: 'Enable sound' });
+    await expect(sound).toBeInViewport({ ratio: 1 });
+    expect((await sound.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });

@@ -94,6 +94,7 @@ h1, h2, p { margin: 0; }
 .museum-world, .viewport { position: absolute; inset: 0; width: 100%; height: 100%; }
 .viewport, .viewport canvas { touch-action: none; }
 .room-reveal { position: absolute; inset: 0; opacity: 0; background: #18222b; pointer-events: none; }
+.room-reveal--gallery { background: radial-gradient(ellipse at 50% 55%, #b07646, #4f3225 65%, #251a17); }
 .walkthrough-state { position: absolute; inset: calc(var(--scene-header-height) + var(--safe-top)) 0 0; display: grid; align-content: center; justify-items: center; gap: 1rem; padding: 1.2rem var(--hud-right) max(1.2rem, var(--safe-bottom)) var(--hud-left); text-align: center; background: radial-gradient(ellipse at 50% 35%, #34404b, #171e24 80%); z-index: 4; color: #faedd8; }
 .walkthrough-state h1, .center-state h1 { font: 400 clamp(2.3rem, 6vw, 4.5rem)/1 var(--serif); }
 .walkthrough-recovery { justify-content: center; }
@@ -159,6 +160,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.14rem; height: 1.2
 .exhibit-dialog[open] { display: flex; flex-direction: column; }
 .dialog-content { display: grid; flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 0.82fr); overflow: auto; overscroll-behavior: contain; }
 .exhibit-dialog::backdrop { background: #111820c4; }
+.exhibit-dialog--letter::backdrop { background: #291d17b8; }
 .icon-button { display: grid; place-items: center; width: 44px; height: 44px; background: #161d23; color: #f4e5cf; border: 1px solid #cba97a; border-radius: 50%; }
 .dialog-close { position: absolute; top: 0.72rem; right: 0.72rem; z-index: 1; }
 .exhibit-image { min-height: 260px; display: grid; place-items: center; background: #252623; color: var(--paper); }

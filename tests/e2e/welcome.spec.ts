@@ -78,6 +78,7 @@ test('the reduced-motion opening advances manually and fits narrow and landscape
   const next = page.getByRole('button', { name: 'Continue' });
   const skip = page.getByRole('button', { name: 'Skip opening' });
   const browse = page.getByRole('button', { name: 'Browse photos' });
+  const sound = page.getByRole('button', { name: 'Enable sound' });
   const key = page.getByRole('button', { name: 'Take the brass key' });
   await page.clock.runFor(16_000);
   await expect(story).toHaveText(beats[0]);
@@ -99,6 +100,7 @@ test('the reduced-motion opening advances manually and fits narrow and landscape
     await expect(next).toBeInViewport({ ratio: 1 });
     await expect(skip).toBeInViewport({ ratio: 1 });
     await expect(browse).toBeInViewport({ ratio: 1 });
+    await expect(sound).toBeInViewport({ ratio: 1 });
     await next.focus();
     for (const beat of beats) {
       await expect(story).toHaveText(beat);
@@ -107,6 +109,8 @@ test('the reduced-motion opening advances manually and fits narrow and landscape
     await expect(key).toBeFocused();
     await expect(key).toBeInViewport({ ratio: 1 });
     await expect(browse).toBeInViewport({ ratio: 1 });
+    await expect(sound).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.entry-key-light')).toHaveCSS('opacity', '0.78');
   }
 });
 

@@ -123,7 +123,7 @@ export function WingArchitecture({ rooms, litRoom }: { rooms: readonly WingAlley
   return <group position={[hall.halfWidth, 0, hall.salon.z]} rotation={[0, -Math.PI / 2, 0]}>
     {boxAt([0, 3.73, 0.102], [1.59, 0.355, 0.204], materials.deep)}
     <Plaque text="New Wing" position={[0, 3.73, 0.206]} width={1.57} height={0.335} />
-    <AimLight position={[0, 3.32, -0.8]} target={[0, 0, 0.65]} color="#ffc285" intensity={50} angle={0.72} distance={7} />
+    <AimLight position={[0, 3.32, -0.8]} target={[0, 1.3, 1.5]} color="#ffc285" intensity={50} angle={0.72} distance={7} />
     {boxAt([0, -0.06, entryCenter], [WING.entryHalfWidth * 2, 0.12, WING.entryDepth], materials.stone)}
     {boxAt([0, WING.height, entryCenter], [WING.entryHalfWidth * 2, 0.2, WING.entryDepth], materials.ceiling)}
     {[-1, 1].map((side) => <group key={`entry-${side}`}>

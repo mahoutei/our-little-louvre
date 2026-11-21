@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
+import type { RefObject } from 'react';
 import { RoundedBox } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
-import type { Group } from 'three';
+import type { Group, SpotLight } from 'three';
 import { gsap } from '../motion';
 import { entranceZ, pyramid } from './layout';
 import { GlassMaterial } from './ReflectiveGlass';
@@ -9,38 +10,50 @@ import { GlassMaterial } from './ReflectiveGlass';
 const { doorHalfWidth, doorHeight } = pyramid;
 const openDuration = 0.78;
 
-export function PyramidDoors({ unlocking, onOpened }: { unlocking: boolean; onOpened: () => void }) {
+export function openPyramidDoors(
+  left: Group, right: Group, light: SpotLight, reducedMotion: boolean, invalidate: () => void, onOpened: () => void,
+) {
+  const motion = gsap.timeline({ paused: true, defaults: { duration: openDuration, ease: 'power2.inOut' } })
+    .to(left.rotation, { y: Math.PI * 0.42 }, 0)
+    .to(right.rotation, { y: -Math.PI * 0.42 }, 0)
+    .to(light, { intensity: 220 }, 0);
+
+  if (reducedMotion) {
+    motion.progress(1).kill();
+    invalidate();
+    onOpened();
+    return;
+  }
+
+  // Base the room handoff on elapsed time even when rendering misses several frames.
+  const start = performance.now();
+  let frame: number;
+  function open(timestamp: number) {
+    const progress = Math.max(0, Math.min(1, (timestamp - start) / (openDuration * 1000)));
+    motion.progress(progress);
+    invalidate();
+    if (progress === 1) onOpened();
+    else frame = requestAnimationFrame(open);
+  }
+  frame = requestAnimationFrame(open);
+  return () => {
+    cancelAnimationFrame(frame);
+    motion.kill();
+  };
+}
+
+export function PyramidDoors({ unlocking, thresholdLight, onOpened }: {
+  unlocking: boolean; thresholdLight: RefObject<SpotLight | null>; onOpened: () => void;
+}) {
   const invalidate = useThree((state) => state.invalidate);
   const left = useRef<Group>(null);
   const right = useRef<Group>(null);
 
   useLayoutEffect(() => {
-    if (!unlocking || !left.current || !right.current) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      onOpened();
-      return;
-    }
-    const leftDoor = left.current;
-    const rightDoor = right.current;
-    const motion = gsap.timeline({ paused: true, defaults: { duration: openDuration, ease: 'power2.inOut' } })
-      .to(leftDoor.rotation, { y: Math.PI * 0.42 }, 0)
-      .to(rightDoor.rotation, { y: -Math.PI * 0.42 }, 0);
-    // Base the room handoff on elapsed time even when rendering misses several frames.
-    const start = performance.now();
-    let frame: number;
-    function open(timestamp: number) {
-      const progress = Math.max(0, Math.min(1, (timestamp - start) / (openDuration * 1000)));
-      motion.progress(progress);
-      invalidate();
-      if (progress === 1) onOpened();
-      else frame = requestAnimationFrame(open);
-    }
-    frame = requestAnimationFrame(open);
-    return () => {
-      cancelAnimationFrame(frame);
-      motion.kill();
-    };
-  }, [invalidate, onOpened, unlocking]);
+    if (!unlocking || !left.current || !right.current || !thresholdLight.current) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return openPyramidDoors(left.current, right.current, thresholdLight.current, reducedMotion, invalidate, onOpened);
+  }, [invalidate, onOpened, thresholdLight, unlocking]);
 
   return <group position={[0, 0.02, entranceZ + 0.05]}>
     {[-1, 1].map((side) => {
