@@ -25,7 +25,7 @@ export function useFramePlacements(manifest: Manifest | undefined): FramePlaceme
   }, [manifest, scene]);
 }
 
-function PhotoSurface({ url, size }: { url: string; size: number }) {
+function PhotoSurface({ url, size, daylit }: { url: string; size: number; daylit: boolean }) {
   const [map, setMap] = useState<Texture>();
   useEffect(() => {
     let cancelled = false;
@@ -41,7 +41,8 @@ function PhotoSurface({ url, size }: { url: string; size: number }) {
   const ratio = image ? image.width / image.height : 1;
   return <mesh position={[0, 0, 0.08]}>
     <planeGeometry args={[size * Math.min(1, ratio), size * Math.min(1, 1 / ratio)]} />
-    <meshStandardMaterial key={map ? 'photograph' : 'placeholder'} map={map ?? null} color={map ? '#fdf9f2' : '#625246'} roughness={0.85} />
+    <meshStandardMaterial key={map ? 'photograph' : 'placeholder'} map={map ?? null} color={map ? '#fdf9f2' : '#625246'} roughness={0.85}
+      emissive={daylit && map ? '#fff3e6' : '#000000'} emissiveMap={daylit ? map ?? null : null} emissiveIntensity={0.45} />
   </mesh>;
 }
 
@@ -101,9 +102,9 @@ function PictureLight({ edge, finale }: { edge: number; finale: boolean }) {
   </>;
 }
 
-export function ExhibitFrame({ placement, onInspect, enabled, size: customSize, lit = true }: {
+export function ExhibitFrame({ placement, onInspect, enabled, size: customSize, lit = true, daylit = false }: {
   placement: FramePlacement; onInspect: (exhibit: DisplayExhibit) => void; enabled: (ray: Ray, point: Vector3, placement: FramePlacement) => boolean;
-  size?: number; lit?: boolean;
+  size?: number; lit?: boolean; daylit?: boolean;
 }) {
   const { exhibit, position, orientation, finale } = placement;
   const size = customSize ?? (finale ? 2.38 : 1.66);
@@ -116,9 +117,11 @@ export function ExhibitFrame({ placement, onInspect, enabled, size: customSize, 
     event.stopPropagation();
     if (enabled(event.ray, event.point, placement)) onInspect(exhibit);
   }}>
-    <mesh position={[0, 0, -0.005]}><boxGeometry args={[size + 0.025, size + 0.025, 0.10]} /><meshStandardMaterial color="#37271d" roughness={0.82} /></mesh>
-    <mesh position={[0, 0, 0.064]}><boxGeometry args={[size - 0.045, size - 0.045, 0.026]} /><meshStandardMaterial color="#d2c5ad" roughness={0.93} /></mesh>
-    {exhibit.published && <PhotoSurface key={exhibit.thumbnailUrl} url={exhibit.thumbnailUrl} size={size - frameWidth * 3.25} />}
+    <mesh position={[0, 0, -0.005]}><boxGeometry args={[size + 0.025, size + 0.025, 0.10]} /><meshStandardMaterial color="#37271d"
+      emissive={daylit ? '#9d7150' : '#000000'} emissiveIntensity={0.17} roughness={0.82} /></mesh>
+    <mesh position={[0, 0, 0.064]}><boxGeometry args={[size - 0.045, size - 0.045, 0.026]} /><meshStandardMaterial color="#d2c5ad"
+      emissive={daylit ? '#d2c5ad' : '#000000'} emissiveIntensity={0.19} roughness={0.93} /></mesh>
+    {exhibit.published && <PhotoSurface key={exhibit.thumbnailUrl} url={exhibit.thumbnailUrl} size={size - frameWidth * 3.25} daylit={daylit} />}
     <mesh geometry={molding}><meshStandardMaterial vertexColors roughness={0.41} metalness={0.41} /></mesh>
     <mesh position={[0, -edge - 0.22, 0.004]}><boxGeometry args={[0.41, 0.12, 0.032]} /><meshStandardMaterial color="#9c805b" metalness={0.27} roughness={0.55} /></mesh>
     {lit && <PictureLight edge={edge} finale={finale} />}

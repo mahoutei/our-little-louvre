@@ -195,7 +195,7 @@ function World({ room, input, active, reset, doorRequest, unlocking, onDoorProxi
       {room === 'gallery' && <>
         <GardenCourt active={active} />
         {atriumFrames.map((placement) => <ExhibitFrame key={placement.exhibit.id} placement={placement} onInspect={onOpen}
-          enabled={canClickFrame} size={1.32} lit={false} />)}
+          enabled={canClickFrame} size={1.32} lit={false} daylit />)}
         <WingArchitecture rooms={overflowRooms} litRoom={Math.max(0, spotlitRoom)} />
       </>}
     </group>
