@@ -10,6 +10,7 @@ import type { DisplayExhibit, Manifest } from '../exhibits/manifest';
 import { Icon } from '../Icons';
 import { ExhibitFrame, useFramePlacements } from './ExhibitFrames';
 import type { FramePlacement } from './ExhibitFrames';
+import { GardenCourt } from './GardenCourt';
 import { doorPose, isAtEntrance, isNearEntrance, modelUrl, rooms } from './layout';
 import type { Pose, Room } from './layout';
 import { clearInput, createInput, EYE_HEIGHT, movementVector, moveOnFloor, WALK_SPEED } from './movement';
@@ -20,6 +21,7 @@ import { TouchControls } from './TouchControls';
 import { requestMouseLook, useWalkInput } from './useWalkInput';
 import type { WalkInput } from './useWalkInput';
 import { useWingPlacements, WingArchitecture } from './Wing';
+import type { WingPlacement } from './Wing';
 import { wingRoomAt, wingWalls } from './wingLayout';
 
 type Props = {
@@ -43,27 +45,28 @@ function LoadedRoom(props: RoomProps) {
 
 function GalleryWorld(props: RoomProps) {
   const frames = useFramePlacements(props.manifest);
-  const wingFrames = useWingPlacements(props.wingRooms);
-  return <World {...props} frames={frames} wingFrames={wingFrames} />;
+  const { placements, overflowRooms } = useWingPlacements(props.wingRooms);
+  return <World {...props} frames={frames} wingFrames={placements} overflowRooms={overflowRooms} />;
 }
 
-type WingPlacements = ReturnType<typeof useWingPlacements>;
 const EMPTY_FRAMES: FramePlacement[] = [];
-const EMPTY_WING_FRAMES: WingPlacements = [];
+const EMPTY_WING_FRAMES: WingPlacement[] = [];
+const EMPTY_OVERFLOW_ROOMS: readonly WingAlley[] = [];
 
-function World({ room, wingRooms, input, active, reset, doorRequest, unlocking, onDoorProximity, onUnlock, target, setTarget, onReady, onDoorOpened, onOpen, onFailure, frames = EMPTY_FRAMES, wingFrames = EMPTY_WING_FRAMES }: RoomProps & { frames?: FramePlacement[]; wingFrames?: WingPlacements }) {
+function World({ room, input, active, reset, doorRequest, unlocking, onDoorProximity, onUnlock, target, setTarget, onReady, onDoorOpened, onOpen, onFailure, frames = EMPTY_FRAMES, wingFrames = EMPTY_WING_FRAMES, overflowRooms = EMPTY_OVERFLOW_ROOMS }: Omit<RoomProps, 'wingRooms'> & { frames?: FramePlacement[]; wingFrames?: WingPlacement[]; overflowRooms?: readonly WingAlley[] }) {
   const { camera, gl, size, invalidate } = useThree();
   const { scene: building } = useGLTF(modelUrl(room), false);
   const canvas = gl.domElement;
   const initialPose = rooms[room].spawn;
   const pose = useRef({ ...initialPose });
-  const walls = useMemo(() => room === 'gallery' ? [...rooms.gallery.walls, ...wingWalls(wingRooms.length)] : rooms.courtyard.walls, [room, wingRooms.length]);
+  const walls = useMemo(() => room === 'gallery' ? [...rooms.gallery.walls, ...wingWalls(overflowRooms.length)] : rooms.courtyard.walls, [room, overflowRooms.length]);
   const architecture = useRef<Group>(null);
   const [spotlitRoom, setSpotlitRoom] = useState(-1);
-  const nearbyWingFrames = useMemo(() => wingFrames.filter(({ wingRoom, featured }) => (
+  const atriumFrames = useMemo(() => wingFrames.filter(({ wingRoom }) => wingRoom === -1), [wingFrames]);
+  const nearbyWingFrames = useMemo(() => wingFrames.filter(({ wingRoom, featured }) => wingRoom >= 0 && (
     spotlitRoom === -1 ? wingRoom === 0 && featured : Math.abs(wingRoom - spotlitRoom) <= 1
   )), [spotlitRoom, wingFrames]);
-  const allFrames = useMemo(() => [...frames, ...nearbyWingFrames], [frames, nearbyWingFrames]);
+  const allFrames = useMemo(() => [...frames, ...atriumFrames, ...nearbyWingFrames], [frames, atriumFrames, nearbyWingFrames]);
   const nearDoor = useRef(false);
   const appliedDoorRequest = useRef(doorRequest);
   const lastTargetCheck = useRef(0);
@@ -72,11 +75,12 @@ function World({ room, wingRooms, input, active, reset, doorRequest, unlocking, 
   const vectors = useMemo(() => ({ forward: new Vector3(), offset: new Vector3(), front: new Vector3() }), []);
   const sightline = useMemo(() => new Raycaster(), []);
 
-  function canClickFrame(ray: Ray, point: Vector3) {
+  function canClickFrame(ray: Ray, point: Vector3, { exhibit, orientation }: FramePlacement) {
     if (!active || document.pointerLockElement === canvas || performance.now() - input.current.lastDrag <= 250) return false;
     const distance = ray.origin.distanceTo(point);
     if (distance > INSPECT_RANGE) return false;
-    return hasClearSightline(sightline, ray.origin, ray.direction, distance, architecture.current);
+    if (ray.direction.dot(vectors.front.set(0, 0, 1).applyQuaternion(orientation)) >= 0) return false;
+    return hasClearSightline(sightline, ray.origin, ray.direction, distance, architecture.current, exhibit.id);
   }
 
   const inspect = useCallback(() => {
@@ -164,7 +168,7 @@ function World({ room, wingRooms, input, active, reset, doorRequest, unlocking, 
 
     if (moving && state.clock.elapsedTime - lastTargetCheck.current < 0.08) return;
     lastTargetCheck.current = state.clock.elapsedTime;
-    const nextSpotlitRoom = wingRoomAt(player, wingRooms.length);
+    const nextSpotlitRoom = wingRoomAt(player, overflowRooms.length);
     if (nextSpotlitRoom !== spotlitRoom) setSpotlitRoom(nextSpotlitRoom);
     camera.getWorldDirection(vectors.forward);
     let bestDot = 0.925;
@@ -178,17 +182,22 @@ function World({ room, wingRooms, input, active, reset, doorRequest, unlocking, 
       vectors.offset.divideScalar(distance);
       const dot = vectors.offset.dot(vectors.forward);
       if (dot <= bestDot) continue;
-      if (!hasClearSightline(sightline, camera.position, vectors.offset, distance, architecture.current)) continue;
+      if (!hasClearSightline(sightline, camera.position, vectors.offset, distance, architecture.current, exhibit.id)) continue;
       bestDot = dot;
       best = exhibit;
     }
     if (target.current !== best) setTarget(best);
-  });
+  }, -1);
 
   return <>
     <group ref={architecture}>
       <Architecture room={room} scene={building} />
-      {room === 'gallery' && <WingArchitecture rooms={wingRooms} litRoom={Math.max(0, spotlitRoom)} />}
+      {room === 'gallery' && <>
+        <GardenCourt active={active} />
+        {atriumFrames.map((placement) => <ExhibitFrame key={placement.exhibit.id} placement={placement} onInspect={onOpen}
+          enabled={canClickFrame} size={1.32} lit={false} />)}
+        <WingArchitecture rooms={overflowRooms} litRoom={Math.max(0, spotlitRoom)} />
+      </>}
     </group>
     {room === 'courtyard' ? <CourtyardLight unlocking={unlocking} onDoorOpened={onDoorOpened} /> : <GalleryLight />}
     {frames.map((placement) => <ExhibitFrame key={placement.exhibit.id} placement={placement} onInspect={onOpen}

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import type { Wing, WingExhibit } from '../../shared/types';
 import exhibitFixture from '../../public/content/exhibits.json' with { type: 'json' };
 
 const member = { id: 'curator', name: 'Test curator', email: 'curator@example.invalid', role: 'PARTNER' };
@@ -7,11 +8,11 @@ const museum = { name: 'Our Little Louvre' };
 const origin = 'http://127.0.0.1:4174';
 const galleryPhoto = exhibitFixture.exhibits[0];
 
-async function mockGallery(page: Page, photo = galleryPhoto) {
+async function mockGallery(page: Page, photo = galleryPhoto, wing: Wing = { capacity: 6, total: 0, alleys: [] }) {
   let exhibits = exhibitFixture.exhibits.map((exhibit) => ({ ...exhibit, published: true }));
   const changes = { saves: 0, removals: 0, uploads: 0 };
   const collection = () => ({ museum, member, manifest: { ...exhibitFixture, exhibits },
-    wing: { capacity: 6, total: 0, alleys: [] } });
+    wing });
   await page.addInitScript((member) => localStorage.setItem('sb-gallery-fixture-auth-token', JSON.stringify({
     access_token: 'gallery-test-session', refresh_token: 'gallery-test-refresh',
     expires_at: Math.floor(Date.now() / 1000) + 3600, user: member,
@@ -30,6 +31,10 @@ async function mockGallery(page: Page, photo = galleryPhoto) {
     expect(request.headers().authorization).toBe('Bearer gallery-test-session');
     if (address.pathname === '/api/me') return route.fulfill({ json: { member, museum } });
     if (address.pathname === '/api/collection') return route.fulfill({ json: { collection: collection() } });
+    if (address.pathname === '/api/studio') return route.fulfill({ json: {
+      collection: collection(),
+      letter: { title: exhibitFixture.finale.letterTitle, paragraphs: exhibitFixture.finale.letterParagraphs, updatedAt: new Date(0).toISOString() },
+    } });
     if (address.pathname === '/api/uploads') return route.fulfill({ json: { files: ['full', 'thumb'].map((kind) => ({
       kind, path: `curator/replacement-${kind}.webp`, token: 'test-upload', contentType: 'image/webp',
     })) } });
@@ -56,6 +61,29 @@ async function mockGallery(page: Page, photo = galleryPhoto) {
   });
   return changes;
 }
+
+function gardenPhoto(alleyIndex: number, slotIndex: number, title: string): WingExhibit {
+  const id = `garden-${alleyIndex}-${slotIndex}`;
+  return { ...galleryPhoto, id, slug: id, title, origin: 'WING', published: true, alleyIndex, slotIndex };
+}
+
+test('the central frames are labeled Atrium and additional photographs keep their room number', async ({ page }) => {
+  await mockGallery(page, galleryPhoto, {
+    capacity: 6, total: 7, alleys: [
+      { index: 0, remaining: 0, exhibits: Array.from({ length: 6 }, (_, slot) => gardenPhoto(0, slot, `Garden photo ${slot + 1}`)) },
+      { index: 1, remaining: 5, exhibits: [gardenPhoto(1, 0, 'A photo in the next room')] },
+    ],
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(origin);
+  await page.getByRole('button', { name: 'Browse photos', exact: true }).click();
+  const atrium = page.getByRole('region', { name: 'Atrium', exact: true });
+  await expect(atrium.getByRole('button')).toHaveCount(6, { timeout: 5000 });
+  await expect(page.getByRole('region', { name: 'Room 2', exact: true }).getByRole('button')).toHaveCount(1);
+  await page.goto(origin + '/studio');
+  await expect(page.getByText('Atrium · Frame 6', { exact: true })).toBeVisible();
+  await expect(page.getByText('Room 2 · Frame 1', { exact: true })).toBeVisible();
+});
 
 test('both editing and removal are available directly in the gallery viewer', async ({ page }) => {
   const changes = await mockGallery(page);

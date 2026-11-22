@@ -7,7 +7,7 @@ export type Room = 'courtyard' | 'gallery';
 export const modelUrl = (room: Room) => `/models/${room}.glb`;
 
 const wall = (minX: number, maxX: number, minZ: number, maxZ: number): Wall => ({ minX, maxX, minZ, maxZ });
-export const { pyramid, hall } = architecture;
+export const { pyramid, hall, garden } = architecture;
 export const entranceZ = pyramid.centerZ + pyramid.halfWidth;
 export const doorPose: Pose = { x: 0, z: entranceZ + 2.4, yaw: 0, pitch: 0 };
 const pyramidBack = pyramid.centerZ - pyramid.halfWidth;
@@ -46,10 +46,22 @@ const gallerySideWalls = hall.wings.flatMap(({ side, outerX, nearZ, farZ, doorZ 
   ];
 });
 
+const footprint = (x: number, z: number, halfWidth: number, halfDepth = halfWidth) => (
+  wall(x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth)
+);
+const gardenWalls = [
+  footprint(garden.basin.x, garden.basin.z, garden.basin.radius),
+  ...[-1, 1].flatMap((side) => [
+    ...garden.standRows.map((z) => footprint(side * garden.standX, z, 0.25, 0.74)),
+    ...garden.planterRows.map((z) => footprint(side * garden.planterX, z, garden.planterRadius)),
+  ]),
+];
+
 export const gallery = {
   spawn: { x: 0, z: 5.6, yaw: 0, pitch: 0.035 },
   walls: [
     ...gallerySideWalls,
+    ...gardenWalls,
     wall(-7, 7, hall.frontZ, hall.frontZ + 1),
     wall(-7, -hall.alcoveHalfWidth, hall.alcoveZ - 0.48, hall.alcoveZ + 0.25),
     wall(hall.alcoveHalfWidth, 7, hall.alcoveZ - 0.48, hall.alcoveZ + 0.25),

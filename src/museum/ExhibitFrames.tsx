@@ -102,7 +102,7 @@ function PictureLight({ edge, finale }: { edge: number; finale: boolean }) {
 }
 
 export function ExhibitFrame({ placement, onInspect, enabled, size: customSize, lit = true }: {
-  placement: FramePlacement; onInspect: (exhibit: DisplayExhibit) => void; enabled: (ray: Ray, point: Vector3) => boolean;
+  placement: FramePlacement; onInspect: (exhibit: DisplayExhibit) => void; enabled: (ray: Ray, point: Vector3, placement: FramePlacement) => boolean;
   size?: number; lit?: boolean;
 }) {
   const { exhibit, position, orientation, finale } = placement;
@@ -112,9 +112,9 @@ export function ExhibitFrame({ placement, onInspect, enabled, size: customSize, 
   const molding = useMemo(() => frameMolding(edge, frameWidth), [edge, frameWidth]);
   useEffect(() => () => molding.dispose(), [molding]);
 
-  return <group position={position} quaternion={orientation} onClick={(event) => {
+  return <group name={exhibit.id} position={position} quaternion={orientation} onClick={(event) => {
     event.stopPropagation();
-    if (enabled(event.ray, event.point)) onInspect(exhibit);
+    if (enabled(event.ray, event.point, placement)) onInspect(exhibit);
   }}>
     <mesh position={[0, 0, -0.005]}><boxGeometry args={[size + 0.025, size + 0.025, 0.10]} /><meshStandardMaterial color="#37271d" roughness={0.82} /></mesh>
     <mesh position={[0, 0, 0.064]}><boxGeometry args={[size - 0.045, size - 0.045, 0.026]} /><meshStandardMaterial color="#d2c5ad" roughness={0.93} /></mesh>

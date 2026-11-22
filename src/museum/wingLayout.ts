@@ -1,6 +1,6 @@
 import type { Wing, WingAlley } from '../../shared/types';
 import type { Point, Wall } from './layout';
-import { hall } from './layout';
+import { garden, hall } from './layout';
 
 export const WING = {
   entryHalfWidth: hall.salon.halfWidth,
@@ -14,6 +14,7 @@ export const WING = {
   frameHeight: 1.82,
   frameSpacing: 3.1,
   wallThickness: 0.26,
+  portalInset: 0.19,
   maxAlleys: 24,
 } as const;
 
@@ -58,6 +59,27 @@ export function wingFramePosition(room: number, slot: number, featured: boolean)
   };
 }
 
+export function wingVisitLayout(rooms: readonly WingAlley[]) {
+  const gardenPhotos = rooms.find(({ index }) => index === 0)?.exhibits ?? [];
+  const overflowRooms = rooms.filter(({ index }) => index > 0);
+  const photos = [
+    ...gardenPhotos.map((exhibit) => {
+      const side = exhibit.slotIndex % 2 === 0 ? -1 : 1;
+      return {
+        exhibit, x: side * (garden.standX + 0.12), y: garden.standHeight,
+        z: garden.standRows[Math.floor(exhibit.slotIndex / 2)], yaw: side * Math.PI / 2,
+        wingRoom: -1, featured: false,
+      };
+    }),
+    ...overflowRooms.flatMap(({ exhibits }, wingRoom) => exhibits.map((exhibit, index) => {
+      const featured = index === 0;
+      const { x, y, z, yaw } = wingFramePosition(wingRoom, exhibit.slotIndex, featured);
+      return { exhibit, ...wingPoint(x, z), y, yaw: yaw - Math.PI / 2, wingRoom, featured };
+    })),
+  ];
+  return { overflowRooms, photos };
+}
+
 // The annex extends right from the hall. Its local -Z points along world +X.
 export function wingPoint(x: number, z: number): Point {
   return { x: hall.halfWidth - z, z: hall.salon.z + x };
@@ -71,6 +93,11 @@ export function wingRoomAt(point: Point, count: number): number {
 
 /** Collision for the wing in the shared gallery coordinate system. */
 export function wingWalls(alleyCount: number): Wall[] {
+  if (alleyCount === 0) {
+    const x = hall.halfWidth + WING.portalInset;
+    const halfDepth = WING.wallThickness / 2;
+    return [wall(x - halfDepth, x + halfDepth, hall.salon.z - WING.entryHalfWidth, hall.salon.z + WING.entryHalfWidth)];
+  }
   const count = Math.max(1, Math.min(WING.maxAlleys, Math.floor(alleyCount) || 1));
   const walls: Wall[] = [
     wall(-WING.entryHalfWidth - 0.3, -WING.entryHalfWidth, -WING.entryDepth, 0),

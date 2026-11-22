@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
+import sharp from 'sharp';
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseManifest } from '../../src/exhibits/manifest';
@@ -24,6 +25,19 @@ it('keeps the first courtyard model small without dropping surfaces or triangles
     expect(primitive?.getAttribute('TEXCOORD_0'), surface).toBeTruthy();
     expect(primitive?.getMaterial()?.getBaseColorTexture(), surface).toBeTruthy();
   }
+});
+
+it('reflects warm afternoon light against a blue upper sky', async () => {
+  const { data, info } = await sharp('public/materials/courtyard-reflection.webp').removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const pixel = (u: number, v: number) => {
+    const index = (Math.floor(v * info.height) * info.width + Math.floor(u * info.width)) * info.channels;
+    return data.subarray(index, index + 3);
+  };
+  const [red, , blue] = pixel(0.91, 0.22);
+  expect(red).toBeGreaterThan(200);
+  expect(red - blue).toBeGreaterThan(30);
+  const [upperRed, , upperBlue] = pixel(0.5, 0.03);
+  expect(upperBlue - upperRed).toBeGreaterThan(30);
 });
 
 describe('exported gallery', () => {
@@ -68,10 +82,30 @@ describe('exported gallery', () => {
   it('joins the skylight glazing and coffers without gaps between the bays', () => {
     const roof = shells.filter(({ name }) => ['Skylight', 'Vault', 'Coffer', 'Trim'].includes(name));
     for (const side of [-1, 1]) {
-      for (const z of [1, -7, -15]) {
-        // This slope passes through the glazing edge on the elliptical vault.
-        const ray = new Raycaster(new Vector3(0, hall.springHeight, z), new Vector3(side, 2.14, 0).normalize());
-        expect(ray.intersectObjects(roof).length).toBeGreaterThan(0);
+      // This slope passes through the entry skylight edge on the elliptical vault.
+      const ray = new Raycaster(new Vector3(0, hall.springHeight, 1), new Vector3(side, 2.14, 0).normalize());
+      expect(ray.intersectObjects(roof).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('covers both garden bays with glass from the spring line to the raised crown', () => {
+    const glass = shells.filter(({ name }) => name === 'Canopy Glass');
+    for (const z of [-3.04, -7.05, -10.98, -11.02, -14.95, -18.96]) {
+      for (const x of [-5.28, -4.7, -2.6, 0, 2.6, 4.7, 5.28]) {
+        const ray = new Raycaster(new Vector3(x, hall.springHeight - 0.15, z), new Vector3(0, 1, 0));
+        const sheets = ray.intersectObjects(glass);
+        expect(sheets.length, `${x}, ${z}`).toBeGreaterThan(0);
+        if (x === 0) expect(sheets[0]?.point.y).toBeCloseTo(10, 2);
+      }
+    }
+  });
+
+  it('seals the clerestory between the garden canopy and both stone vaults', () => {
+    for (const direction of [-1, 1]) {
+      for (const x of [-4.5, 0, 4.5]) {
+        const y = x ? 7.42 : 9.2;
+        const ray = new Raycaster(new Vector3(x, y, -11), new Vector3(0, 0, direction), 0, 8.15);
+        expect(ray.intersectObjects(shells).length, `${x}, ${direction}`).toBeGreaterThan(0);
       }
     }
   });
@@ -83,7 +117,7 @@ describe('exported gallery', () => {
       meshes: { name: string; primitives: { attributes: Record<string, number> }[] }[];
     };
     for (const surface of ['Parquet', 'Warm Plaster', 'Limestone', 'Trim', 'Deep Stone', 'Vault',
-      'Coffer', 'Gilding', 'Floor Inlay', 'Porphyry', 'Intarsia', 'Alcove Stone', 'Fluting']) {
+      'Coffer', 'Gilding', 'Floor Inlay', 'Porphyry', 'Intarsia', 'Alcove Stone', 'Fluting', 'Canopy Bronze']) {
       const mesh = content.meshes.find(({ name }) => name === surface);
       expect(mesh?.primitives.length ?? 0, surface).toBeGreaterThan(0);
       for (const primitive of mesh!.primitives) expect(primitive.attributes.TEXCOORD_1, surface).toBeTypeOf('number');

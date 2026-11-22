@@ -2,6 +2,8 @@ import { MAX_FRAMES_PER_ALLEY } from '../../shared/config';
 import type { Collection, Role, WingAlley, WingExhibit } from '../../shared/types';
 import { exhibitImageUrl, parseManifest } from './manifest';
 
+export const wingRoomLabel = (index: number) => index === 0 ? 'Atrium' : `Room ${index + 1}`;
+
 const record = (value: unknown, field = 'record'): Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`Expected ${field}.`);
   return value as Record<string, unknown>;

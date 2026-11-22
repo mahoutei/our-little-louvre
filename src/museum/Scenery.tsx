@@ -9,6 +9,9 @@ import { PyramidDoors } from './PyramidDoors';
 import { useSurfaceDetail } from './SurfaceDetail';
 import { CourtyardReflection, GlassMaterial } from './ReflectiveGlass';
 
+const afternoonSun = new Vector3(-22, 31, 14);
+const skyUniforms = { sunDirection: { value: afternoonSun.clone().normalize() } };
+
 export function Architecture({ room, scene }: { room: Room; scene: Object3D }) {
   const invalidate = useThree((state) => state.invalidate);
   useSurfaceDetail(scene, room, invalidate);
@@ -37,7 +40,7 @@ export function AimLight({ position, target, color, intensity, angle, distance, 
 function Sky() {
   return <mesh renderOrder={-10}>
     <sphereGeometry args={[90, 32, 18]} />
-    <shaderMaterial side={DoubleSide} depthWrite={false} vertexShader={`
+    <shaderMaterial side={DoubleSide} depthWrite={false} uniforms={skyUniforms} vertexShader={`
       varying vec3 direction;
       void main() {
         direction = normalize(position);
@@ -45,6 +48,7 @@ function Sky() {
       }
     `} fragmentShader={`
       varying vec3 direction;
+      uniform vec3 sunDirection;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
         vec2 i = floor(p), f = fract(p);
@@ -54,14 +58,14 @@ function Sky() {
       }
       void main() {
         vec3 d = normalize(direction);
-        float t = smoothstep(-0.06, 0.64, d.y);
-        vec3 sky = mix(vec3(0.44, 0.37, 0.41), vec3(0.055, 0.11, 0.22), t);
-        float glow = pow(max(0.0, dot(d, normalize(vec3(-0.9, 0.05, -0.7)))), 7.0);
-        sky += glow * vec3(0.16, 0.11, 0.068) * (1.0 - t);
+        float t = smoothstep(-0.04, 0.85, d.y);
+        vec3 sky = mix(vec3(0.96, 0.75, 0.55), vec3(0.45, 0.64, 0.78), t);
+        float glow = pow(max(0.0, dot(d, sunDirection)), 8.0);
+        sky += glow * vec3(0.18, 0.11, 0.05);
         vec2 cloudUV = vec2(atan(d.x, -d.z) * 4.4, d.y * 20.0);
         float clouds = noise(cloudUV) * 0.56 + noise(cloudUV * 2.12) * 0.27 + noise(cloudUV * 4.28) * 0.12;
         float haze = 1.0 - smoothstep(0.1, 0.65, d.y);
-        sky += (smoothstep(0.42, 0.70, clouds) - 0.35) * haze * vec3(0.15, 0.12, 0.13);
+        sky = mix(sky, vec3(1.0, 0.90, 0.78), smoothstep(0.45, 0.74, clouds) * haze * 0.45);
         gl_FragColor = vec4(sky, 1.0);
       }
     `} />
@@ -173,11 +177,11 @@ export function CourtyardLight({ unlocking, onDoorOpened }: { unlocking: boolean
   return <>
     <Sky />
     <CourtyardReflection />
-    <hemisphereLight color="#a4bce9" groundColor="#8a725c" intensity={0.73} />
-    <directionalLight color="#e5def0" position={[-22, 22, 14]} intensity={0.88} castShadow
+    <hemisphereLight color="#c5d9e8" groundColor="#a68465" intensity={0.78} />
+    <directionalLight color="#ffd4a2" position={afternoonSun} intensity={1.35} castShadow
       shadow-mapSize={[1024, 1024]} shadow-camera-left={-37} shadow-camera-right={37}
       shadow-camera-top={29} shadow-camera-bottom={-29} shadow-camera-far={110} shadow-normalBias={0.055} />
-    {[-16, -8, 0, 8, 16].map((x) => <AimLight key={x} position={[x, 0.6, -12.6]} target={[x, 6.8, -16.5]} color="#ffbd76" intensity={122} angle={0.63} distance={20} />)}
+    {[-16, -8, 0, 8, 16].map((x) => <AimLight key={x} position={[x, 0.6, -12.6]} target={[x, 6.8, -16.5]} color="#ffbd76" intensity={55} angle={0.63} distance={20} />)}
     <AimLight ref={thresholdLight} position={[0, 2, -1.4]} target={[0, 0, 5]} color="#ffb66b" intensity={111} angle={0.76} distance={14} />
     <AimLight position={[-0.86, 3.06, 4.47]} target={[0, 1.2, entranceZ]} color="#ffd6a7" intensity={49} angle={0.6} distance={7} />
     <Pyramid />
@@ -187,8 +191,8 @@ export function CourtyardLight({ unlocking, onDoorOpened }: { unlocking: boolean
 
 export function GalleryLight() {
   return <>
-    <color attach="background" args={['#14151c']} />
-    <hemisphereLight color="#b8c0d4" groundColor="#90725b" intensity={0.37} />
-    <directionalLight color="#bacce9" position={[-3, 9, 2]} intensity={0.16} />
+    <color attach="background" args={['#adc8dc']} />
+    <hemisphereLight color="#c2d4e1" groundColor="#98785a" intensity={0.37} />
+    <directionalLight color="#ffe0b8" position={afternoonSun} intensity={0.16} />
   </>;
 }

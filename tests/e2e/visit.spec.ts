@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { observeWalkthrough, walkTo } from './walkthrough';
 
 async function takeBrassKey(page: Page) {
   await page.getByRole('button', { name: 'Skip opening' }).click();
@@ -80,7 +81,8 @@ test('a failed courtyard load can be retried without reopening the invitation', 
 
 test('the rendered gallery is walkable and the finale opens in place', async ({ page }) => {
   // Software WebGL renders at a low frame rate; the finale is roughly 30 m from the entrance.
-  test.setTimeout(135_000);
+  test.setTimeout(170_000);
+  await observeWalkthrough(page);
   await page.addInitScript(() => {
     const audio = { loops: 0, latches: 0, suspends: 0, resumes: 0, volumes: [] as number[] };
     let output: GainNode | undefined;
@@ -147,6 +149,9 @@ test('the rendered gallery is walkable and the finale opens in place', async ({ 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect.poll(() => page.evaluate(() => document.pointerLockElement)).toBeNull();
+  await walkTo(page, 'a', 'x', -3.1, -1);
+  await walkTo(page, 'w', 'z', -16.12, -1);
+  await walkTo(page, 'd', 'x', -0.3, 1);
   await page.keyboard.down('w');
   const inspect = page.getByRole('button', { name: 'The Story Is Still Being Written' });
   try { await expect(inspect).toBeVisible({ timeout: 75_000 }); }

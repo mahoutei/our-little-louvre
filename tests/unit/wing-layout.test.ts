@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WingAlley, WingExhibit } from '../../shared/types';
 import { moveOnFloor } from '../../src/museum/movement';
 import { gallery, hall } from '../../src/museum/layout';
-import { alleyEndZ, alleyStartZ, visibleWingRooms, wingFramePosition, wingPoint, wingRoomAt, wingWalls, WING } from '../../src/museum/wingLayout';
+import { alleyEndZ, alleyStartZ, visibleWingRooms, wingFramePosition, wingPoint, wingRoomAt, wingVisitLayout, wingWalls, WING } from '../../src/museum/wingLayout';
 
 const photo = (alleyIndex: number, slotIndex: number, published = true): WingExhibit => ({
   id: `${alleyIndex}-${slotIndex}`, slug: `${alleyIndex}-${slotIndex}`, origin: 'WING',
@@ -21,14 +21,45 @@ describe('the visitor layout of the New Wing', () => {
   });
 
   it('keeps occupied rooms walkable for the rest of the visit after photos are removed', () => {
-    const previous = [alley(0, photo(0, 0)), alley(2, photo(2, 4))];
-    const next = { capacity: 6, total: 1, alleys: [alley(2, photo(2, 4))] };
+    const previous = [alley(0, photo(0, 0)), alley(2, photo(2, 4)), alley(4, photo(4, 0))];
+    const next = { capacity: 6, total: 1, alleys: [alley(4, photo(4, 0))] };
     const rooms = visibleWingRooms(next, previous);
-    expect(rooms.map(({ index, exhibits }) => [index, exhibits.length])).toEqual([[0, 0], [2, 1]]);
+    expect(rooms.map(({ index, exhibits }) => [index, exhibits.length])).toEqual([[0, 0], [2, 0], [4, 1]]);
+    const layout = wingVisitLayout(rooms);
     const inside = wingPoint(WING.passageCenter, alleyStartZ(1) - 0.7);
-    const corridor = moveOnFloor(inside, { x: -4, z: 0 }, wingWalls(rooms.length));
+    const corridor = moveOnFloor(inside, { x: -4, z: 0 }, wingWalls(layout.overflowRooms.length));
     expect(corridor.x).toBeCloseTo(inside.x - 4);
-    expect(visibleWingRooms(next).map(({ index }) => index)).toEqual([2]);
+    expect(layout.photos[0]).toMatchObject({ exhibit: { id: '4-0' }, wingRoom: 1 });
+    expect(visibleWingRooms(next).map(({ index }) => index)).toEqual([4]);
+  });
+
+  it('gives all six first-room slots fixed outward-facing atrium positions', () => {
+    const photos = Array.from({ length: 6 }, (_, slot) => photo(0, slot));
+    const layout = wingVisitLayout([alley(0, ...photos)]);
+    expect(layout.overflowRooms).toEqual([]);
+    expect(layout.photos.map(({ exhibit, x, y, z, yaw, wingRoom }) => [exhibit, Math.round(x * 100) / 100, y, z, yaw, wingRoom])).toEqual([
+      [photos[0], -2.34, 1.68, -7.05, -Math.PI / 2, -1], [photos[1], 2.34, 1.68, -7.05, Math.PI / 2, -1],
+      [photos[2], -2.34, 1.68, -11, -Math.PI / 2, -1], [photos[3], 2.34, 1.68, -11, Math.PI / 2, -1],
+      [photos[4], -2.34, 1.68, -14.95, -Math.PI / 2, -1], [photos[5], 2.34, 1.68, -14.95, Math.PI / 2, -1],
+    ]);
+    const [last] = wingVisitLayout([alley(0, photos[5])]).photos;
+    expect(last).toEqual(layout.photos[5]);
+  });
+
+  it('keeps later rooms in the annex when the first room has no public photos', () => {
+    const first = photo(3, 4);
+    const second = photo(5, 2);
+    const layout = wingVisitLayout(visibleWingRooms({ capacity: 6, total: 2, alleys: [alley(3, first), alley(5, second)] }));
+    expect(layout.overflowRooms.map(({ index }) => index)).toEqual([3, 5]);
+    expect(layout.photos.map(({ exhibit, wingRoom, featured }) => [exhibit, wingRoom, featured])).toEqual([[first, 0, true], [second, 1, true]]);
+    expect(layout.photos[0].x).toBeCloseTo(17.03);
+    expect(layout.photos[1].x).toBeCloseTo(28.83);
+  });
+
+  it('blocks the former salon arch when there are no overflow rooms', () => {
+    const start = wingPoint(0, 1.7);
+    const stopped = moveOnFloor(start, { x: 4, z: 0 }, [...gallery.walls, ...wingWalls(0)]);
+    expect(stopped.x).toBeLessThan(hall.halfWidth);
   });
 
   it('lets visitors walk into the alcove and back through the same arch', () => {

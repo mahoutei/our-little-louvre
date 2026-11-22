@@ -10,9 +10,10 @@ export function hasClearSightline(
   direction: Vector3,
   distance: number,
   occluders: Object3D | null,
+  frameId?: string,
 ): boolean {
   if (!occluders) return true;
   raycaster.set(origin, direction);
   raycaster.far = distance - 0.015;
-  return raycaster.intersectObject(occluders, true).length === 0;
+  return !raycaster.intersectObject(occluders, true).some(({ object }) => !frameId || object.parent?.name !== frameId);
 }

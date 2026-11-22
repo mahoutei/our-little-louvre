@@ -32,6 +32,22 @@ describe('walking', () => {
     expect(moveOnFloor({ ...start, x: 4 }, { x: 0, z: -3 }, gallery.walls).z).toBeGreaterThan(-23);
   });
 
+  it.each([-3.2, 3.2])('keeps a clear walking lane through the Garden Court at x=%s', (x) => {
+    const from = { x, z: -3 };
+    const to = moveOnFloor(from, { x: 0, z: -16 }, gallery.walls);
+    expect(to.z).toBeCloseTo(-19);
+    expect(moveOnFloor(to, { x: 0, z: 16 }, gallery.walls).z).toBeCloseTo(from.z);
+  });
+
+  it.each([
+    { obstacle: 'fountain rim', start: { x: 0, z: -6 }, delta: { x: 0, z: -8 }, stop: { x: 0, z: -8.9 } },
+    { obstacle: 'photo stand', start: { x: 4.2, z: -7.05 }, delta: { x: -2, z: 0 }, stop: { x: 2.75, z: -7.05 } },
+    { obstacle: 'urn base', start: { x: 1.78, z: -3 }, delta: { x: 0, z: -2 }, stop: { x: 1.78, z: -3.8 } },
+  ])('blocks movement into the $obstacle', ({ start, delta, stop }) => {
+    const arrived = moveOnFloor(start, delta, gallery.walls);
+    expect(Math.hypot(arrived.x - stop.x, arrived.z - stop.z)).toBeLessThan(0.15);
+  });
+
   it.each([
     { side: -1, nearDoor: 2.72, farDoor: -8.62 },
     { side: 1, nearDoor: -8.92, farDoor: -16.62 },

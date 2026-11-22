@@ -6,19 +6,20 @@ import {
 import type { Material } from 'three';
 import type { WingAlley } from '../../shared/types';
 import type { FramePlacement } from './ExhibitFrames';
-import { WING, alleyCenterZ, alleyEndZ, alleyStartZ, wingFramePosition, wingPoint } from './wingLayout';
+import { WING, alleyCenterZ, alleyEndZ, alleyStartZ, wingVisitLayout } from './wingLayout';
 import { hall } from './layout';
 import { AimLight } from './Scenery';
 
-export function useWingPlacements(rooms: readonly WingAlley[]): (FramePlacement & { wingRoom: number; featured: boolean })[] {
+export type WingPlacement = FramePlacement & { wingRoom: number; featured: boolean };
+
+export function useWingPlacements(rooms: readonly WingAlley[]) {
   return useMemo(() => {
-    return rooms.flatMap(({ exhibits }, room) => exhibits.map((exhibit, index) => {
-      const featured = index === 0;
-      const { x, y, z, yaw } = wingFramePosition(room, exhibit.slotIndex, featured);
-      const point = wingPoint(x, z);
-      const orientation = new Quaternion().setFromEuler(new Euler(0, yaw - Math.PI / 2, 0));
-      return { exhibit, position: new Vector3(point.x, y, point.z), orientation, finale: false, wingRoom: room, featured };
+    const { photos, overflowRooms } = wingVisitLayout(rooms);
+    const placements: WingPlacement[] = photos.map(({ exhibit, x, y, z, yaw, wingRoom, featured }) => ({
+      exhibit, position: new Vector3(x, y, z), orientation: new Quaternion().setFromEuler(new Euler(0, yaw, 0)),
+      finale: false, wingRoom, featured,
     }));
+    return { placements, overflowRooms };
   }, [rooms]);
 }
 
@@ -93,6 +94,16 @@ function wingVault() {
 }
 
 export function WingArchitecture({ rooms, litRoom }: { rooms: readonly WingAlley[]; litRoom: number }) {
+  if (rooms.length) return <OverflowRooms rooms={rooms} litRoom={litRoom} />;
+
+  const height = hall.salon.springHeight + hall.salon.rise + 0.04;
+  return <mesh position={[hall.halfWidth + WING.portalInset, height / 2, hall.salon.z]} receiveShadow>
+    <boxGeometry args={[WING.wallThickness, height, WING.entryHalfWidth * 2]} />
+    <meshStandardMaterial color="#a39380" roughness={0.86} />
+  </mesh>;
+}
+
+function OverflowRooms({ rooms, litRoom }: { rooms: readonly WingAlley[]; litRoom: number }) {
   const materials = useWingMaterials();
   const box = useMemo(() => new BoxGeometry(1, 1, 1), []);
   const vault = useMemo(wingVault, []);
@@ -122,7 +133,7 @@ export function WingArchitecture({ rooms, litRoom }: { rooms: readonly WingAlley
 
   return <group position={[hall.halfWidth, 0, hall.salon.z]} rotation={[0, -Math.PI / 2, 0]}>
     {boxAt([0, 3.73, 0.102], [1.59, 0.355, 0.204], materials.deep)}
-    <Plaque text="New Wing" position={[0, 3.73, 0.206]} width={1.57} height={0.335} />
+    <Plaque text="More photos" position={[0, 3.73, 0.206]} width={1.57} height={0.335} />
     <AimLight position={[0, 3.32, -0.8]} target={[0, 1.3, 1.5]} color="#ffc285" intensity={50} angle={0.72} distance={7} />
     {boxAt([0, -0.06, entryCenter], [WING.entryHalfWidth * 2, 0.12, WING.entryDepth], materials.stone)}
     {boxAt([0, WING.height, entryCenter], [WING.entryHalfWidth * 2, 0.2, WING.entryDepth], materials.ceiling)}
@@ -132,13 +143,12 @@ export function WingArchitecture({ rooms, litRoom }: { rooms: readonly WingAlley
       {boxAt([side * (WING.entryHalfWidth - 0.02), 0.7, entryCenter], [0.1, 0.045, WING.entryDepth], materials.brass)}
     </group>)}
 
-    {Array.from({ length: Math.max(1, rooms.length) }, (_, index) => {
-      const room = rooms[index];
+    {rooms.map((room, index) => {
       const start = alleyStartZ(index);
       const end = alleyEndZ(index);
       const center = alleyCenterZ(index);
       const nextRoom = rooms[index + 1];
-      return <group key={room?.index ?? index}>
+      return <group key={room.index}>
         {index === litRoom && <AimLight position={[0.25, 3.61, center + 0.4]} target={[-0.6, 0, center - 0.6]}
           color="#ffd3ac" intensity={44} angle={0.96} distance={8} />}
         {boxAt([0, -0.06, center], [WING.roomHalfWidth * 2, 0.12, WING.alleyDepth], materials.stone)}
@@ -166,13 +176,11 @@ export function WingArchitecture({ rooms, litRoom }: { rooms: readonly WingAlley
           {boxAt([0, WING.height / 2, end], [WING.roomHalfWidth * 2, WING.height, 0.26], materials.plaster)}
           {boxAt([0, 0.41, end + 0.16], [WING.roomHalfWidth * 2, 0.82, 0.08], materials.deep)}
           {boxAt([0, 0.85, end + 0.17], [WING.roomHalfWidth * 2, 0.07, 0.11], materials.trim)}
-          <Plaque text={room ? 'End of the New Wing' : 'New memories will hang here'}
-            position={[room ? 0 : 0.1, room ? 3.37 : 1.8, end + 0.145]} width={2.4} height={0.4} />
-          {!room && <AimLight position={[0, 3, end + 2.5]} target={[0, 1.8, end]} color="#ffcf9a" intensity={45} angle={0.65} distance={5} />}
+          <Plaque text="End of the New Wing" position={[0, 3.37, end + 0.145]} width={2.4} height={0.4} />
         </group> : <group>
           {doorway(end, passage.center, passage.half)}
           <Plaque text={`Room ${nextRoom.index + 1}`} position={[passage.center, 3.13, end + 0.145]} width={1.35} />
-          <Plaque text={`Room ${room!.index + 1}`} position={[passage.center, 3.13, alleyStartZ(index + 1) - 0.145]} width={1.35} rotationY={Math.PI} />
+          <Plaque text={`Room ${room.index + 1}`} position={[passage.center, 3.13, alleyStartZ(index + 1) - 0.145]} width={1.35} rotationY={Math.PI} />
           {boxAt([passage.center, WING.height, end - WING.passageDepth / 2], [passage.half * 2, 0.2, WING.passageDepth], materials.ceiling)}
           {[-1, 1].map((side) => boxAt([passage.center + side * (passage.half + 0.13), WING.height / 2, end - WING.passageDepth / 2], [0.26, WING.height, WING.passageDepth], materials.plaster, side))}
           {boxAt([passage.center, -0.06, end - WING.passageDepth / 2], [passage.half * 2, 0.12, WING.passageDepth], materials.stone)}

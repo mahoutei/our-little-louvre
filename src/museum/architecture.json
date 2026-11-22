@@ -1,5 +1,11 @@
 {
   "pyramid": { "halfWidth": 5.5, "centerZ": -3, "height": 6.7, "doorHalfWidth": 1.2, "doorHeight": 2.65 },
+  "garden": {
+    "frontZ": -3, "backZ": -19, "crownHeight": 10,
+    "basin": { "x": 0, "z": -11, "radius": 1.9 },
+    "standX": 2.22, "standRows": [-7.05, -11, -14.95], "standHeight": 1.68,
+    "planterX": 1.78, "planterRows": [-4.55, -17.7], "planterRadius": 0.47
+  },
   "hall": {
     "halfWidth": 5.3, "frontZ": 7, "alcoveZ": -23, "alcoveHalfWidth": 2.05, "backZ": -29,
     "bayLines": [5, -3, -11, -19], "springHeight": 5.35,

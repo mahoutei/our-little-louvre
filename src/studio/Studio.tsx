@@ -6,7 +6,7 @@ import { fieldsFrom, validateExhibitFields } from '../../shared/validation';
 import { api, ApiError } from '../api/client';
 import { demoCollection } from '../api/demo';
 import { useAuth } from '../auth/AuthProvider';
-import { parseCollection } from '../exhibits/collection';
+import { parseCollection, wingRoomLabel } from '../exhibits/collection';
 import { loadManifest } from '../exhibits/manifest';
 import { Icon } from '../Icons';
 import { describeBytes } from './image';
@@ -238,11 +238,13 @@ export function Studio() {
       const collection = parseCollection(result.collection);
       applyCollection(collection);
       input.reset();
-      const spot = `Room ${result.slot.alleyIndex + 1}, frame ${result.slot.slotIndex + 1}`;
+      const spot = `${wingRoomLabel(result.slot.alleyIndex)}, frame ${result.slot.slotIndex + 1}`;
       setNotice({
         tone: 'good',
         text: result.slot.newAlley
-          ? `${spot}. A new room opened for this photograph.`
+          ? result.slot.alleyIndex === 0
+            ? `${spot}. This is the first photograph in the Atrium.`
+            : `${spot}. A new room opened for this photograph.`
           : `${spot}. ${result.slot.remainingInAlley} frame${result.slot.remainingInAlley === 1 ? '' : 's'} left in this room.`,
       });
     } catch (error) {
@@ -395,7 +397,7 @@ export function Studio() {
       <header className="studio-heading">
         <p className="eyebrow">Private studio</p>
         <h1>What should the museum hold?</h1>
-        <p>Every photograph you hang in the New Wing finds its own frame. When a room is full, the museum opens another one.</p>
+        <p>New photographs fill the Atrium first. When its frames are full, the museum opens another room.</p>
         <dl className="studio-stats">
           <div><dt>Original collection</dt><dd>{data.stats.originals}</dd></div>
           <div><dt>In the New Wing</dt><dd>{data.stats.wing}</dd></div>
@@ -446,8 +448,8 @@ export function Studio() {
         </div>
         {wingPhotos.length ? <ul className="studio-list">
           {wingPhotos.map((exhibit) => exhibitRow(exhibit,
-            `Room ${exhibit.alleyIndex + 1} · Frame ${exhibit.slotIndex + 1}${exhibit.published ? '' : ' · hidden'}`))}
-        </ul> : <p className="studio-empty">The New Wing is waiting for its first photograph. The first one opens Room 1.</p>}
+            `${wingRoomLabel(exhibit.alleyIndex)} · Frame ${exhibit.slotIndex + 1}${exhibit.published ? '' : ' · hidden'}`))}
+        </ul> : <p className="studio-empty">The New Wing is waiting for its first photograph. It will hang in the Atrium.</p>}
       </section>
 
       <section className="studio-panel studio-collection" aria-labelledby="studio-original-heading">

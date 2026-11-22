@@ -16,6 +16,7 @@ output = root / '.museum-tools/raw'
 output.mkdir(parents=True, exist_ok=True)
 parts = defaultdict(list)
 materials = {}
+afternoon_sun = (-22, 31, 14)
 
 
 def linear(channel):
@@ -304,11 +305,12 @@ def gallery_wing(hall, wing):
 def hall_vault(hall):
     radius, spring = hall['halfWidth'], hall['springHeight']
     rim_inset = 0.092
+    garden = architecture['garden']
 
     def point(theta, z, inset=0):
         return ((radius-inset)*math.cos(theta), spring+(3.06-inset)*math.sin(theta), z)
 
-    for near, far, skylight in [(hall['frontZ'],5,False),(5,-3,True),(-3,-11,True),(-11,-19,True),(-19,hall['alcoveZ'],False)]:
+    for near, far, skylight in [(hall['frontZ'],5,False),(5,garden['frontZ'],True),(garden['backZ'],hall['alcoveZ'],False)]:
         rows = max(1, round((near-far)/2.75))
         for course in range(12):
             a, b = course*math.pi/12, (course+1)*math.pi/12
@@ -350,8 +352,50 @@ def hall_vault(hall):
                 box('Window Metal', 0, spring+2.91-rim_inset, near-index, 2.76, 0.08, 0.065)
 
 
+def garden_canopy(hall, garden):
+    h, spring = hall['halfWidth'], hall['springHeight']
+    near, far = garden['frontZ'], garden['backZ']
+    rise = garden['crownHeight'] - spring
+    segments = 24
+    angles = [math.pi*i/segments for i in range(segments+1)]
+
+    def point(angle, z):
+        return (h*math.cos(angle), spring+rise*math.sin(angle), z)
+
+    for a, b in zip(angles, angles[1:]):
+        face('Canopy Glass', [point(a, near), point(b, near), point(b, far), point(a, far)])
+
+    for i in range(9):
+        z = near+(far-near)*i/8
+        main = i % 4 == 0
+        arch('Canopy Bronze', 0, spring, z, h, rise, 0.17 if main else 0.078,
+             0.18 if main else 0.104, segments)
+    for i, angle in enumerate(angles[::2]):
+        x, y, _ = point(angle, near)
+        eave = i in (0, segments//2)
+        width = 0.19 if eave else 0.068
+        box('Canopy Bronze', x, y-0.03, (near+far)/2, width, width, near-far)
+
+    # Glazed end walls bridge the taller canopy to the original twelve-course vault.
+    # Interpolate its chords so their edges overlap even between the original vertices.
+    for z in (near, far):
+        def stone(i):
+            a = angles[i-i%2]
+            b = angles[i+i%2]
+            return ((h-0.10)*(math.cos(a)+math.cos(b))/2,
+                    spring+2.95*(math.sin(a)+math.sin(b))/2-0.03, z)
+
+        for i in range(segments):
+            face('Canopy Glass', [stone(i), stone(i+1), point(angles[i+1], z), point(angles[i], z)])
+        for i in range(2, segments, 2):
+            x, top, _ = point(angles[i], z)
+            bottom = stone(i)[1]
+            box('Canopy Bronze', x, (top+bottom)/2, z, 0.071, top-bottom, 0.09)
+
+
 def gallery():
     hall = architecture['hall']
+    garden = architecture['garden']
     h, front, end, back = [hall[key] for key in ('halfWidth', 'frontZ', 'alcoveZ', 'backZ')]
     spring = hall['springHeight']
     alcove = hall['alcoveHalfWidth']
@@ -423,12 +467,14 @@ def gallery():
     box('Limestone', 0, 4.05, end, 1.32, 0.26, 0.43)
 
     for z in [*hall['bayLines'], end, front]:
-        arch('Trim', 0, spring, z, h, 3.06, 0.29, 0.48)
-        arch('Deep Stone', 0, spring, z+0.27, h-0.02, 3.02, 0.08, 0.08)
+        if not garden['backZ'] < z < garden['frontZ']:
+            arch('Trim', 0, spring, z, h, 3.06, 0.29, 0.48)
+            arch('Deep Stone', 0, spring, z+0.27, h-0.02, 3.02, 0.08, 0.08)
         for side in (-1, 1):
             pilaster(side, h, z, spring)
 
     hall_vault(hall)
+    garden_canopy(hall, garden)
     for bay, line in enumerate(hall['bayLines'][:-1]):
         for i, (side, offset) in enumerate([(-1,2.28),(1,2.28),(-1,5.62),(1,5.62)]):
             name = f'EXHIBIT_{bay*4+i+1:02}'
@@ -454,7 +500,9 @@ def aimed_light(name, kind, position, target, color, power, size):
     data.color, data.energy = color, power
     if kind == 'AREA':
         data.shape, data.size = 'DISK', size
-    else:
+    elif kind == 'SUN':
+        data.angle = math.radians(size)
+    elif kind == 'SPOT':
         data.spot_size, data.spot_blend, data.shadow_soft_size = size, 0.8, 0.21
     obj = bpy.data.objects.new(name, data)
     bpy.context.collection.objects.link(obj)
@@ -467,14 +515,21 @@ def aimed_light(name, kind, position, target, color, power, size):
 def bake_gallery():
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
-    scene.cycles.samples = 96
+    scene.cycles.samples = 64
     scene.cycles.sample_clamp_indirect = 1.5
     scene.cycles.max_bounces = 5
-    set_world((0.40, 0.43, 0.52), 0.12)
+    set_world((0.47, 0.56, 0.74), 0.27)
+    # Trace the sun through the canopy at a higher altitude so the spring line
+    # doesn't block the angled bands before they reach the center of the floor.
+    glass = bpy.data.objects['Canopy Glass']
+    glass.hide_render = True
     warm, daylight = (1, 0.78, 0.59), (0.88, 0.91, 1)
-    lights = [aimed_light('Skylight spill', 'AREA', (0, 7.86, z), (0, 0, z), daylight, 285, 3.1) for z in (1, -7, -15)]
-    for z in (2, -6, -14, -20):
-        lights.append(aimed_light('Reflected hall light', 'AREA', (0, 4.65, z), (0, 7.9, z), warm, 98, 2.9))
+    lights = [
+        aimed_light('Afternoon sun', 'SUN', afternoon_sun, (0, 0, 0), (1, 0.67, 0.43), 2.0, 0.72),
+        aimed_light('Entry skylight spill', 'AREA', (0, 7.86, 1), (0, 0, 1), daylight, 190, 3.1),
+    ]
+    for z in (2, -20):
+        lights.append(aimed_light('Reflected hall light', 'AREA', (0, 4.65, z), (0, 7.9, z), warm, 89, 2.9))
     lights.append(aimed_light('Entry spill', 'AREA', (0, 4.8, 6.8), (0, 1.4, 1), warm, 96, 2.35))
     finale_z = -bpy.data.objects['EXHIBIT_FINALE'].location.y
     lights.append(aimed_light('Alcove ceiling spill', 'AREA', (0, 3.78, finale_z+1.7), (0, 0, finale_z+0.4), warm, 52, 1.15))
@@ -497,7 +552,7 @@ def bake_gallery():
 
     receivers = [bpy.data.objects[name] for name in (
         'Limestone', 'Warm Plaster', 'Trim', 'Deep Stone', 'Parquet', 'Vault',
-        'Coffer', 'Gilding', 'Floor Inlay', 'Porphyry', 'Intarsia', 'Alcove Stone', 'Fluting',
+        'Coffer', 'Gilding', 'Floor Inlay', 'Porphyry', 'Intarsia', 'Alcove Stone', 'Fluting', 'Canopy Bronze',
     )]
     bpy.ops.object.select_all(action='DESELECT')
     for obj in receivers:
@@ -536,6 +591,7 @@ def bake_gallery():
         obj.data.uv_layers.active_index = 0
     for lamp in lights:
         bpy.data.objects.remove(lamp, do_unlink=True)
+    glass.hide_render = False
 
 
 def render_courtyard_reflection():
@@ -543,9 +599,8 @@ def render_courtyard_reflection():
     scene.render.engine = 'CYCLES'
     scene.cycles.samples = 16
     scene.cycles.use_denoising = True
-    set_world((0.35, 0.46, 0.71), 0.75)
-    for x in (-16, -8, 0, 8, 16):
-        aimed_light('Façade uplight', 'SPOT', (x, 0.6, -12.6), (x, 6.8, -16.5), (1, 0.68, 0.43), 1400, 1.25)
+    set_world((0.53, 0.64, 0.83), 0.62)
+    aimed_light('Afternoon sun', 'SUN', afternoon_sun, (0, 0, 0), (1, 0.67, 0.43), 2.0, 0.72)
     data = bpy.data.cameras.new('Pyramid reflection probe')
     data.type, data.panorama_type = 'PANO', 'EQUIRECTANGULAR'
     camera = bpy.data.objects.new(data.name, data)
@@ -578,6 +633,9 @@ def export(name, builder):
     material('Skylight', 'b2c4d7', 0.75, glow=0.63)
     material('Pool', '28414b', 0.2, 0.23)
     if interior:
+        material('Canopy Glass', 'bfd4dc', 0.24, glow=0.22)
+        materials['Canopy Glass'].node_tree.nodes.get('Principled BSDF').inputs['Alpha'].default_value = 0.22
+        material('Canopy Bronze', '97724c', 0.52, 0.26)
         material('Warm Plaster', '873b3f', 0.88, texture='garnet')
         material('Parquet', '775239', 0.62, texture='walnut')
         material('Vault', 'beaa89', 0.84)

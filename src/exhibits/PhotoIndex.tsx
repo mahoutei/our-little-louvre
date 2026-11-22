@@ -1,5 +1,6 @@
 import type { WingAlley } from '../../shared/types';
 import { Icon } from '../Icons';
+import { wingRoomLabel } from './collection';
 import type { DisplayExhibit, Manifest } from './manifest';
 
 const chapters = ['How It Started', 'The Days We Keep', 'Only We Would Remember'];
@@ -37,8 +38,8 @@ export function PhotoIndex({ manifest, wingRooms, onOpen }: {
           <h2 id="new-wing-heading">The New Wing</h2>
           <p>Memories we’ve added along the way.</p>
         </header>
-        {wingRooms.map(({ index, exhibits }) => <section className="wing-alley" key={index} aria-labelledby={wingRooms.length > 1 ? `wing-room-${index}` : undefined}>
-          {wingRooms.length > 1 && <div className="wing-alley-heading"><h3 id={`wing-room-${index}`}>Room {index + 1}</h3></div>}
+        {wingRooms.map(({ index, exhibits }) => <section className="wing-alley" key={index} aria-labelledby={`wing-room-${index}`}>
+          <div className="wing-alley-heading"><h3 id={`wing-room-${index}`}>{wingRoomLabel(index)}</h3></div>
           <div className="photo-grid">
             {exhibits.map((exhibit) => <button className="photo-card" key={exhibit.id} onClick={() => onOpen(exhibit)}>
               <span className="photo-card-image"><img src={exhibit.thumbnailUrl} alt="" loading="lazy" /></span>

@@ -1,6 +1,6 @@
 # Our Little Louvre
 
-A phone-first, first-person museum for two. Enter through the blue-hour courtyard, explore the Gallery of Us and the New Wing, and find a letter at the final exhibit. The ten original photos are fictional travel memories bundled with the site. Your uploads and the private letter live in Supabase.
+A phone-first, first-person museum for two. Enter through the golden-afternoon courtyard, explore the Gallery of Us and the New Wing's glass-roofed garden court, and find a letter at the final exhibit. The ten original photos are fictional travel memories bundled with the site. Your uploads and the private letter live in Supabase.
 
 ## A museum for two
 
@@ -9,7 +9,7 @@ A phone-first, first-person museum for two. Enter through the blue-hour courtyar
 - Choose **Enable sound** on the invitation or in the **Visit menu** to hear courtyard air, the brass latch, and quiet gallery ambience. The room quiets as you read the letter.
 - The **Private studio** at `/studio` is where either of you can upload a photograph, edit its label, remove it, rewrite the letter, and change the name shown on your labels.
 - Open a photo during the walkthrough or in **Browse photos** to use **Edit photo** or **Remove photo** directly. Edits appear in the same frame.
-- New photographs hang in the **New Wing**, through the spotlit arch on the right just before the letter exhibit. The same photos are available under **Browse photos**. New photos fill free frames before another room opens, up to six frames per room and 24 rooms.
+- New photographs hang in the **New Wing** in the middle of the museum. Walk either side of the fountain to see the six Atrium frames. When the Atrium is full, **More photos** opens rooms from the far side of the court. The same collection is under **Browse photos**.
 - Photographs live in a private Supabase Storage bucket. The API issues short-lived signed URLs for display after it has checked your session.
 - In Private studio, use **Edit photo** on any original or New Wing photograph to update its title, story, date, description, or image. **Remove** clears an original frame so you can fill it again with **Add photo**. The final letter remains available. Removing a New Wing photograph frees its slot for the next upload.
 
@@ -160,7 +160,7 @@ The repository includes `vercel.json` and a serverless Hono entry point at `api/
 
 - The ten baked originals and the demo letter come from `public/content/exhibits.json`, which also seeds the private database. Each photograph has a frame thumbnail and a display copy. Replacements keep their original Blender anchor or New Wing slot. New photographs added through **Hang a memory** use the procedural New Wing.
 - Blender generates both architectural shells from `scripts/model-museum.py`. The runtime uses the same room dimensions from `src/museum/architecture.json` for collision. The gallery light map uses the models’ second UV set, and the courtyard uses a reflection panorama rendered from the same architecture. The browser-ready GLBs and maps are already in `public/models` and `public/materials`.
-- The New Wing is generated at runtime by `src/museum/Wing.tsx` and `src/museum/wingLayout.ts`; there is no additional Blender export for it.
+- The main gallery export includes the Atrium's glass roof and its baked shadows. The fountain, plants, frames, and additional photo rooms render at runtime. Water animates nearby when visible and settles in reduced-motion mode.
 - To regenerate the baked models, use Blender 4.5 LTS and run the commands below from the repository root. Supply Blender’s executable path if it is outside `PATH`.
 
 ```powershell
