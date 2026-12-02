@@ -4,13 +4,12 @@ import { RoundedBox } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import type { Group, SpotLight } from 'three';
 import { gsap } from '../motion';
-import { entranceZ, pyramid } from './layout';
-import { GlassMaterial } from './ReflectiveGlass';
+import { entranceZ, temple } from './layout';
 
-const { doorHalfWidth, doorHeight } = pyramid;
+const { doorHalfWidth, doorHeight } = temple;
 const openDuration = 0.78;
 
-export function openPyramidDoors(
+export function openTempleDoors(
   left: Group, right: Group, light: SpotLight, reducedMotion: boolean, invalidate: () => void, onOpened: () => void,
 ) {
   const motion = gsap.timeline({ paused: true, defaults: { duration: openDuration, ease: 'power2.inOut' } })
@@ -42,7 +41,7 @@ export function openPyramidDoors(
   };
 }
 
-export function PyramidDoors({ unlocking, thresholdLight, onOpened }: {
+export function TempleDoors({ unlocking, thresholdLight, onOpened }: {
   unlocking: boolean; thresholdLight: RefObject<SpotLight | null>; onOpened: () => void;
 }) {
   const invalidate = useThree((state) => state.invalidate);
@@ -52,29 +51,29 @@ export function PyramidDoors({ unlocking, thresholdLight, onOpened }: {
   useLayoutEffect(() => {
     if (!unlocking || !left.current || !right.current || !thresholdLight.current) return;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    return openPyramidDoors(left.current, right.current, thresholdLight.current, reducedMotion, invalidate, onOpened);
+    return openTempleDoors(left.current, right.current, thresholdLight.current, reducedMotion, invalidate, onOpened);
   }, [invalidate, onOpened, thresholdLight, unlocking]);
 
-  return <group position={[0, 0.02, entranceZ + 0.05]}>
+  return <group position={[0, 0, entranceZ + 0.05]}>
     {[-1, 1].map((side) => {
       const width = doorHalfWidth - 0.028;
       const center = -side * width / 2;
       const latch = -side * (width - 0.083);
       return <group key={side} ref={side < 0 ? left : right} position={[side * doorHalfWidth, 0, 0]}>
-        <mesh position={[center, doorHeight / 2, 0]}>
-          <boxGeometry args={[width, doorHeight - 0.13, 0.045]} />
-          <GlassMaterial door />
+        <mesh position={[center, (doorHeight + 0.07) / 2, 0]}>
+          <boxGeometry args={[width, doorHeight - 0.08, 0.095]} />
+          <meshStandardMaterial color="#77563c" metalness={0.55} roughness={0.45} />
         </mesh>
-        {[0.089, 0.13 + doorHeight * 0.30, doorHeight - 0.09].map((y) => (
-          <RoundedBox key={y} args={[width, 0.084, 0.066]} radius={0.007} smoothness={1} position={[center, y, 0.022]}>
-            <meshStandardMaterial color="#9f8154" metalness={0.66} roughness={0.38} />
-          </RoundedBox>
-        ))}
-        {[-side * 0.035, -side * (width - 0.035)].map((x) => (
-          <RoundedBox key={x} args={[0.064, doorHeight - 0.11, 0.081]} radius={0.008} smoothness={1} position={[x, doorHeight / 2, 0.03]}>
-            <meshStandardMaterial color="#a68756" metalness={0.67} roughness={0.34} />
-          </RoundedBox>
-        ))}
+        {[0.59, 1.72, 2.85].map((y) => <group key={y} position={[center, y, 0.052]}>
+          <mesh>
+            <boxGeometry args={[width - 0.22, 0.99, 0.045]} />
+            <meshStandardMaterial color="#ae8758" metalness={0.53} roughness={0.44} />
+          </mesh>
+          <mesh position={[0, 0, 0.014]}>
+            <boxGeometry args={[width - 0.29, 0.92, 0.034]} />
+            <meshStandardMaterial color="#624b39" metalness={0.5} roughness={0.48} />
+          </mesh>
+        </group>)}
         <group position={[latch, 1.32, 0.076]}>
           <RoundedBox args={[0.119, 0.39, 0.035]} radius={0.011} smoothness={2}>
             <meshStandardMaterial color="#b99861" metalness={0.72} roughness={0.37} />

@@ -384,7 +384,7 @@ export function Studio() {
   return <div className="studio">
     <header className="studio-bar">
       <a className="wordmark" href="/" aria-label="Our Little Louvre">
-        <img src="/pyramid.svg" alt="" width="35" height="35" /> <span>Our Little Louvre</span>
+        <img src="/temple.svg" alt="" width="35" height="35" /> <span>Our Little Louvre</span>
       </a>
       <div className="studio-bar-actions">
         <span className="studio-member">{member.name}</span>

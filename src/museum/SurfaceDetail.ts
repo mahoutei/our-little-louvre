@@ -9,7 +9,7 @@ const details: Record<string, { map: string; scale: number }> = {
   Pavers: { map: 'paving', scale: 0.49 },
   Limestone: { map: 'limestone', scale: 0.59 },
   'Warm Plaster': { map: 'plaster', scale: 0.33 },
-  Parquet: { map: 'oak', scale: 0.49 },
+  'Limestone Paving': { map: 'stone-paving', scale: 0.29 },
 };
 
 export function useSurfaceDetail(scene: Object3D, room: Room, invalidate: () => void) {
@@ -55,14 +55,6 @@ export function useSurfaceDetail(scene: Object3D, room: Room, invalidate: () => 
     }
 
     for (const material of materials) {
-      if (material.name === 'Skylight') {
-        const glow = material.emissiveIntensity;
-        const tint = material.color.clone();
-        material.emissiveIntensity = 0.055;
-        material.color.set('#647285');
-        restore.push(() => { material.emissiveIntensity = glow; material.color.copy(tint); });
-      }
-
       const detail = details[material.name];
       if (!detail) continue;
       const { normalMap, roughnessMap, roughness } = material;

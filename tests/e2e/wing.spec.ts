@@ -11,7 +11,7 @@ test('the gallery has one walkthrough and one photo browser even when the New Wi
   await page.goto('/');
   await page.getByRole('button', { name: 'Skip opening' }).click();
   await page.getByRole('button', { name: 'Take the brass key' }).click();
-  await page.getByRole('button', { name: 'Go to pyramid door' }).click();
+  await page.getByRole('button', { name: 'Approach the temple doors' }).click();
   await page.getByRole('button', { name: 'Use brass key' }).click();
   await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Visit the New Wing' })).toHaveCount(0);

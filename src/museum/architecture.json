@@ -1,5 +1,5 @@
 {
-  "pyramid": { "halfWidth": 5.5, "centerZ": -3, "height": 6.7, "doorHalfWidth": 1.2, "doorHeight": 2.65 },
+  "temple": { "halfWidth": 5.5, "backZ": -8.5, "doorZ": 2.5, "doorHalfWidth": 1.2, "doorHeight": 3.45, "columnZ": 5.5, "columnX": [-4.65, -1.75, 1.75, 4.65], "columnRadius": 0.49 },
   "garden": {
     "frontZ": -3, "backZ": -19, "crownHeight": 10,
     "basin": { "x": 0, "z": -11, "radius": 1.9 },

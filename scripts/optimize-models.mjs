@@ -15,10 +15,10 @@ const output = new URL('../public/models/', import.meta.url);
 const raw = new URL('../.museum-tools/raw/', import.meta.url);
 const lighting = new URL('../public/materials/', import.meta.url);
 const targets = process.argv.length > 2 ? process.argv.slice(2) : ['courtyard', 'gallery'];
-if (targets.some((target) => !['courtyard', 'gallery', 'reflection'].includes(target))) {
-  throw new Error('Choose courtyard, gallery or reflection.');
+if (targets.some((target) => !['courtyard', 'gallery'].includes(target))) {
+  throw new Error('Choose courtyard or gallery.');
 }
-const models = targets.filter((target) => target !== 'reflection');
+const models = targets;
 await mkdir(output, { recursive: true });
 for (const model of models) {
   const source = fileURLToPath(new URL(`${model}.glb`, raw));
@@ -44,30 +44,3 @@ if (models.includes('gallery')) {
   await sharp(fileURLToPath(new URL('gallery-light.png', raw))).blur(0.8).webp({ quality: 87 })
     .toFile(fileURLToPath(new URL('gallery-light.webp', lighting)));
 }
-
-// Blender renders the actual palace and paving over a transparent sky.
-if (!targets.includes('courtyard') && !targets.includes('reflection')) process.exit(0);
-const probe = fileURLToPath(new URL('courtyard-probe.png', raw));
-const { width, height } = await sharp(probe).metadata();
-const sky = Buffer.alloc(width * height * 3);
-const horizon = [246, 192, 141];
-const upper = [116, 162, 199];
-const glowTint = [120, 64, 10];
-const sun = [-22, 31, 14].map((axis) => axis / Math.hypot(22, 31, 14));
-for (let y = 0; y < height; y++) {
-  const latitude = Math.PI * (0.5 - (y + 0.5) / height);
-  const elevation = Math.sin(latitude);
-  const lift = Math.min(1, Math.max(0, elevation / 0.9));
-  const zenith = lift * lift * (3 - 2 * lift);
-  for (let x = 0; x < width; x++) {
-    const longitude = 2 * Math.PI * ((x + 0.5) / width - 0.5);
-    const alignment = Math.cos(latitude) * (sun[0] * Math.cos(longitude) + sun[2] * Math.sin(longitude)) + elevation * sun[1];
-    const glow = Math.max(0, alignment) ** 22;
-    const index = (y * width + x) * 3;
-    for (let channel = 0; channel < 3; channel++) {
-      sky[index + channel] = Math.min(255, horizon[channel] + (upper[channel] - horizon[channel]) * zenith + glowTint[channel] * glow);
-    }
-  }
-}
-await sharp(sky, { raw: { width, height, channels: 3 } }).composite([{ input: probe }])
-  .webp({ quality: 92 }).toFile(fileURLToPath(new URL('courtyard-reflection.webp', lighting)));

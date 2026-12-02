@@ -1,13 +1,13 @@
 :root {
   font-family: 'DM Sans Variable', sans-serif;
   color: #f4ead9;
-  background: #151c21;
+  background: #202321;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   --serif: 'Instrument Serif', Georgia, serif;
   --ink: #161b1f;
   --paper: #f4ead9;
-  --gold: #dec094;
+  --gold: #d3c09e;
   --line: rgba(232, 209, 171, 0.22);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -29,7 +29,7 @@ h1, h2, p { margin: 0; }
 .app { min-height: 100svh; }
 .skip-link { position: fixed; top: 0.9rem; left: 1rem; padding: 0.65rem 1rem; background: var(--gold); color: var(--ink); z-index: 15; transform: translateY(-250%); }
 .skip-link:focus { transform: translateY(0); }
-.masthead { --masthead-gutter: clamp(1rem, 5vw, 5.25rem); display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: calc(76px + var(--safe-top)); padding: var(--safe-top) max(var(--masthead-gutter), calc(var(--safe-right) + 0.5rem)) 0 max(var(--masthead-gutter), calc(var(--safe-left) + 0.5rem)); border-bottom: 1px solid var(--line); background: #151c21; z-index: 6; position: relative; }
+.masthead { --masthead-gutter: clamp(1rem, 5vw, 5.25rem); display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: calc(76px + var(--safe-top)); padding: var(--safe-top) max(var(--masthead-gutter), calc(var(--safe-right) + 0.5rem)) 0 max(var(--masthead-gutter), calc(var(--safe-left) + 0.5rem)); border-bottom: 1px solid var(--line); background: #202321; z-index: 6; position: relative; }
 .wordmark, .masthead-link { border: 0; padding: 0; background: none; display: inline-flex; align-items: center; gap: 0.65rem; white-space: nowrap; }
 .wordmark { font-family: var(--serif); font-size: clamp(1.3rem, 2.2vw, 1.7rem); min-height: 44px; }
 .wordmark img { width: 32px; height: 32px; }
@@ -42,8 +42,8 @@ h1, h2, p { margin: 0; }
 
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 0.68rem; min-height: 47px; padding: 0.7rem 1rem; border: 1px solid transparent; border-radius: 4px; font-size: 0.83rem; font-weight: 650; line-height: 1.2; transition: background-color 180ms ease, border-color 180ms ease; }
 .button svg { flex: none; }
-.button--gold { background: #dec094; color: #251c12; border-color: #dec094; }
-.button--gold:hover { background: #efd4a7; border-color: #efd4a7; }
+.button--gold { background: #d3c09e; color: #251c12; border-color: #d3c09e; }
+.button--gold:hover { background: #e8d9bf; border-color: #e8d9bf; }
 .button--glass { color: #fbebd4; background: #121a1ecf; border-color: #e9cfa75e; }
 .button--glass:hover { background: #292927; border-color: #e9cfa7; }
 .button--outline { border-color: #a68b6f; background: transparent; color: inherit; }
@@ -52,7 +52,7 @@ h1, h2, p { margin: 0; }
 .button--danger { border-color: #bc725b; color: #ffd8ca; background: #7d3b2b; }
 .button--danger:hover { background: #944735; border-color: #d38b74; }
 .button-row { display: flex; flex-wrap: wrap; gap: 0.7rem; }
-.eyebrow { color: #dec094; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.22em; font-weight: 650; line-height: 1.5; }
+.eyebrow { color: #d3c09e; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.22em; font-weight: 650; line-height: 1.5; }
 
 .app--museum { overflow: hidden; }
 .app--museum, .walkthrough {
@@ -127,7 +127,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.14rem; height: 1.2
 .photo-section h2, .collection-finale h2 { font: 400 clamp(2rem, 5.4vw, 3.55rem)/1.06 var(--serif); margin-bottom: 0.85rem; }
 .photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(0.65rem, 2vw, 1.3rem); }
 .photo-card { min-width: 0; display: grid; padding: 0; overflow: hidden; text-align: left; border: 1px solid var(--line); border-radius: 3px; background: #20292e; }
-.photo-card:hover { border-color: #dec094; }
+.photo-card:hover { border-color: #d3c09e; }
 .photo-card-image { display: block; overflow: hidden; background: #282a28; }
 .photo-card-image > img { width: 100%; aspect-ratio: 1.17; object-fit: cover; }
 .photo-card-label { padding: 0.6rem 0.85rem; min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; font: 400 clamp(1.28rem, 2.5vw, 2rem)/1 var(--serif); }

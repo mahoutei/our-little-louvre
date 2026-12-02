@@ -2,13 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import sharp from 'sharp';
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseManifest } from '../../src/exhibits/manifest';
 import { hall } from '../../src/museum/layout';
 
-it('keeps the first courtyard model small without dropping surfaces or triangles', async () => {
+it('ships a limestone Doric temple with a fluted colonnade and pediment within budget', async () => {
   const file = await readFile('public/models/courtyard.glb');
   expect(file.byteLength).toBeLessThanOrEqual(512 * 1024);
 
@@ -19,25 +18,28 @@ it('keeps the first courtyard model small without dropping surfaces or triangles
   const triangles = primitives.reduce((count, primitive) => (
     count + (primitive.getIndices() ?? primitive.getAttribute('POSITION')!).getCount() / 3
   ), 0);
-  expect(triangles).toBe(37116);
+  expect(triangles).toBeLessThan(12000);
+  for (const name of ['Doric Shaft', 'Tympanum', 'Triglyph']) {
+    expect(primitives.some((primitive) => primitive.getMaterial()?.getName() === name), name).toBe(true);
+  }
+  const stoneNode = model.getRoot().listNodes().find((node) =>
+    node.getMesh()?.listPrimitives().some((primitive) => primitive.getMaterial()?.getName() === 'Limestone'))!;
+  const stone = stoneNode.getMesh()!.listPrimitives()[0]!.getAttribute('POSITION')!;
+  const transform = new Matrix4().fromArray(stoneNode.getWorldMatrix());
+  const precinctEnds = new Set<number>();
+  const point = new Vector3();
+  for (let i = 0; i < stone.getCount(); i++) {
+    point.fromArray(stone.getElement(i, [])).applyMatrix4(transform);
+    if (Math.abs(point.z - 37) < 0.01 && Math.abs(Math.abs(point.x) - 35) < 0.51 && point.y > 3) {
+      precinctEnds.add(Math.sign(point.x));
+    }
+  }
+  expect(precinctEnds).toEqual(new Set([-1, 1]));
   for (const surface of ['Pavers', 'Limestone']) {
     const primitive = primitives.find((item) => item.getMaterial()?.getName() === surface);
     expect(primitive?.getAttribute('TEXCOORD_0'), surface).toBeTruthy();
     expect(primitive?.getMaterial()?.getBaseColorTexture(), surface).toBeTruthy();
   }
-});
-
-it('reflects warm afternoon light against a blue upper sky', async () => {
-  const { data, info } = await sharp('public/materials/courtyard-reflection.webp').removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const pixel = (u: number, v: number) => {
-    const index = (Math.floor(v * info.height) * info.width + Math.floor(u * info.width)) * info.channels;
-    return data.subarray(index, index + 3);
-  };
-  const [red, , blue] = pixel(0.91, 0.22);
-  expect(red).toBeGreaterThan(200);
-  expect(red - blue).toBeGreaterThan(30);
-  const [upperRed, , upperBlue] = pixel(0.5, 0.03);
-  expect(upperBlue - upperRed).toBeGreaterThan(30);
 });
 
 describe('exported gallery', () => {
@@ -70,7 +72,7 @@ describe('exported gallery', () => {
     material.dispose();
   });
 
-  it('has a real open arch from the main hall into the New Wing', () => {
+  it('has a real open lintelled doorway from the main hall into the New Wing', () => {
     const sightline = (z: number, y = 1.6) => new Raycaster(new Vector3(hall.halfWidth - 1.2, y, z), new Vector3(1, 0, 0), 0, 2.2);
     for (const offset of [-1, 0, 1]) {
       expect(sightline(hall.salon.z + offset * (hall.salon.halfWidth - 0.08)).intersectObjects(shells)).toHaveLength(0);
@@ -79,28 +81,26 @@ describe('exported gallery', () => {
     expect(sightline(hall.salon.z + hall.salon.halfWidth + 0.22).intersectObjects(shells).length).toBeGreaterThan(0);
   });
 
-  it('joins the skylight glazing and coffers without gaps between the bays', () => {
-    const roof = shells.filter(({ name }) => ['Skylight', 'Vault', 'Coffer', 'Trim'].includes(name));
-    for (const side of [-1, 1]) {
-      // This slope passes through the entry skylight edge on the elliptical vault.
-      const ray = new Raycaster(new Vector3(0, hall.springHeight, 1), new Vector3(side, 2.14, 0).normalize());
-      expect(ray.intersectObjects(roof).length).toBeGreaterThan(0);
+  it('covers the entry and finale with coffered ceilings', () => {
+    const ceiling = shells.filter(({ name }) => ['Vault', 'Coffer'].includes(name));
+    for (const z of [1, -21, -26]) {
+      const ray = new Raycaster(new Vector3(1.3, 1.6, z), new Vector3(0, 1, 0));
+      expect(ray.intersectObjects(ceiling).length).toBeGreaterThan(0);
     }
   });
-
-  it('covers both garden bays with glass from the spring line to the raised crown', () => {
+  it('covers both garden bays with a level glazed roof', () => {
     const glass = shells.filter(({ name }) => name === 'Canopy Glass');
     for (const z of [-3.04, -7.05, -10.98, -11.02, -14.95, -18.96]) {
       for (const x of [-5.28, -4.7, -2.6, 0, 2.6, 4.7, 5.28]) {
         const ray = new Raycaster(new Vector3(x, hall.springHeight - 0.15, z), new Vector3(0, 1, 0));
         const sheets = ray.intersectObjects(glass);
         expect(sheets.length, `${x}, ${z}`).toBeGreaterThan(0);
-        if (x === 0) expect(sheets[0]?.point.y).toBeCloseTo(10, 2);
+        expect(sheets.some(({ point }) => Math.abs(point.y - 10) < 0.005), `${x}, ${z}`).toBe(true);
       }
     }
   });
 
-  it('seals the clerestory between the garden canopy and both stone vaults', () => {
+  it('seals the clerestory between the garden canopy and both stone ceilings', () => {
     for (const direction of [-1, 1]) {
       for (const x of [-4.5, 0, 4.5]) {
         const y = x ? 7.42 : 9.2;
@@ -116,8 +116,8 @@ describe('exported gallery', () => {
     const content = JSON.parse(file.subarray(20, 20 + chunkBytes).toString('utf8')) as {
       meshes: { name: string; primitives: { attributes: Record<string, number> }[] }[];
     };
-    for (const surface of ['Parquet', 'Warm Plaster', 'Limestone', 'Trim', 'Deep Stone', 'Vault',
-      'Coffer', 'Gilding', 'Floor Inlay', 'Porphyry', 'Intarsia', 'Alcove Stone', 'Fluting', 'Canopy Bronze']) {
+    for (const surface of ['Limestone Paving', 'Warm Plaster', 'Limestone', 'Trim', 'Vault',
+      'Coffer', 'Floor Inlay', 'Alcove Stone', 'Canopy Bronze']) {
       const mesh = content.meshes.find(({ name }) => name === surface);
       expect(mesh?.primitives.length ?? 0, surface).toBeGreaterThan(0);
       for (const primitive of mesh!.primitives) expect(primitive.attributes.TEXCOORD_1, surface).toBeTypeOf('number');

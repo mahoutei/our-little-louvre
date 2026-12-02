@@ -231,7 +231,7 @@ export function App() {
       <a className="skip-link" href="#main-content">Skip to content</a>
       {view !== 'welcome' && <header className="masthead">
         <button className="wordmark" onClick={welcome} aria-label="Our Little Louvre, welcome">
-          <img src="/pyramid.svg" alt="" width="35" height="35" /> <span>Our Little Louvre</span>
+          <img src="/temple.svg" alt="" width="35" height="35" /> <span>Our Little Louvre</span>
         </button>
         {view === 'museum' ? <div ref={menu} className="visit-menu" onBlur={(event) => {
           if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
@@ -287,7 +287,7 @@ export function App() {
             {room === 'courtyard' && <div className="scene-actions">
               <button className="button button--gold" type="button" disabled={unlocking}
                 onClick={atDoor ? unlockDoor : () => setDoorRequest((current) => current + 1)}>
-                <Icon name="key" />{unlocking ? 'Unlocking…' : atDoor ? 'Use brass key' : 'Go to pyramid door'}
+                <Icon name="key" />{unlocking ? 'Unlocking…' : atDoor ? 'Use brass key' : 'Approach the temple doors'}
               </button>
             </div>}
             {room === 'courtyard' && atDoor && !unlocking && <p className="door-prompt">Press <kbd>E</kbd> or select Use brass key.</p>}

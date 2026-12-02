@@ -1,6 +1,6 @@
 import { Group, SpotLight } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openPyramidDoors } from '../../src/museum/PyramidDoors';
+import { openTempleDoors } from '../../src/museum/TempleDoors';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -22,7 +22,7 @@ function startOpening(reducedMotion = false) {
   const light = new SpotLight('#ffb66b', 111);
   const invalidate = vi.fn();
   const onOpened = vi.fn(() => ({ left: left.rotation.y, right: right.rotation.y, light: light.intensity }));
-  const cancel = openPyramidDoors(left, right, light, reducedMotion, invalidate, onOpened);
+  const cancel = openTempleDoors(left, right, light, reducedMotion, invalidate, onOpened);
   const tick = (elapsed: number) => {
     for (const [id, callback] of [...frames]) {
       frames.delete(id);
@@ -32,7 +32,7 @@ function startOpening(reducedMotion = false) {
   return { left, right, light, invalidate, onOpened, frames, tick, cancel };
 }
 
-describe('pyramid threshold', () => {
+describe('temple threshold', () => {
   it('brightens during the swing and hands off at 780 milliseconds', () => {
     const { left, right, light, invalidate, onOpened, frames, tick, cancel } = startOpening();
     try {

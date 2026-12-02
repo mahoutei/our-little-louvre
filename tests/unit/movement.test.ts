@@ -65,6 +65,24 @@ describe('walking', () => {
     expect(moveOnFloor(farEnd, { x: 0, z: -9 }, gallery.walls).z).toBeGreaterThan(farDoor - 3);
   });
 
+  it.each([-4.65, -1.75, 1.75, 4.65])('stops at the portico column at x=%s', (x) => {
+    const arrived = moveOnFloor({ x, z: 9 }, { x: 0, z: -6 }, courtyard.walls);
+    expect(arrived.z).toBeCloseTo(6.27, 0);
+  });
+
+  it.each([-1, 1])('walks across the paved court to its side wall on side %s', (side) => {
+    const start = { x: side * 6.5, z: 0 };
+    expect(moveOnFloor(start, { x: side * 10, z: 0 }, courtyard.walls).x).toBeCloseTo(side * 16.5);
+    const atWall = moveOnFloor(start, { x: side * 34, z: 0 }, courtyard.walls);
+    expect(atWall.x * side).toBeCloseTo(34.2, 0);
+  });
+
+  it('walks through the central column bay to the bronze doors', () => {
+    const arrived = moveOnFloor({ x: 0, z: 9 }, { x: 0, z: -8 }, courtyard.walls);
+    expect(isAtEntrance(arrived)).toBe(true);
+    expect(arrived.z).toBeGreaterThan(entranceZ);
+  });
+
   it('brings the visitor into key range without letting them walk through the locked door', () => {
     const center = moveOnFloor({ x: 0, z: 4 }, { x: 0, z: -1.5 }, courtyard.walls);
     const side = moveOnFloor({ x: 3, z: 4 }, { x: 0, z: -1.5 }, courtyard.walls);

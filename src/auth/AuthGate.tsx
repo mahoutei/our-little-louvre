@@ -14,7 +14,7 @@ function GateScene({ children, quiet = false }: { children: ReactNode; quiet?: b
     </picture>
     <div className="gate-stage">
       <a className="gate-brand" href="/" aria-label="Our Little Louvre">
-        <img src="/pyramid.svg" alt="" width="34" height="34" />
+        <img src="/temple.svg" alt="" width="34" height="34" />
         <span>Our Little Louvre</span>
       </a>
       <section className="gate-card" aria-labelledby="gate-heading">{children}</section>

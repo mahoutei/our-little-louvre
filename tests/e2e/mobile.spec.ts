@@ -49,7 +49,7 @@ test('phone controls clear the notch, stay reachable, and fit after rotation', a
   await page.goto('/');
   await page.getByRole('button', { name: 'Skip opening' }).tap();
   await page.getByRole('button', { name: 'Take the brass key' }).tap();
-  await page.getByRole('button', { name: 'Go to pyramid door' }).tap();
+  await page.getByRole('button', { name: 'Approach the temple doors' }).tap();
   const useKey = page.getByRole('button', { name: 'Use brass key' });
   await expect(useKey).toBeVisible();
 

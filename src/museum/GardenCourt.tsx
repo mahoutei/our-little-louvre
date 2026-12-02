@@ -107,7 +107,7 @@ const spillFragment = `
 `;
 
 type StoneProfile = ReadonlyArray<readonly [radius: number, height: number, shade?: number, relief?: number]>;
-const limestone = new Color('#d7b98f');
+const limestone = new Color('#d6cebd');
 
 function carvedStone(profile: StoneProfile, segments: number, flutes: number) {
   const geometry = new LatheGeometry(profile.map(([radius, height]) => new Vector2(radius, height)), segments);
@@ -228,10 +228,10 @@ function GardenInstances({ name, items, children }: { name: string; items: Place
 
 const stands = [-1, 1].flatMap((side) => standRows.map((z) => ({ x: side * standX, z, side })));
 const plinths = stands.flatMap(({ x, z }): Placement[] => [
-  { at: [x, 0.047, z], scale: [0.46, 0.106, 1.44], color: '#b6a087' },
-  { at: [x, 0.12, z], scale: [0.41, 0.065, 1.38], color: '#ddc6a7' },
-  { at: [x, 0.38, z], scale: [0.32, 0.49, 1.20], color: '#d0b99a' },
-  { at: [x, 0.64, z], scale: [0.41, 0.062, 1.33], color: '#e2c9a7' },
+  { at: [x, 0.047, z], scale: [0.46, 0.106, 1.44], color: '#b4ac9b' },
+  { at: [x, 0.12, z], scale: [0.41, 0.065, 1.38], color: '#d8d0be' },
+  { at: [x, 0.38, z], scale: [0.32, 0.49, 1.20], color: '#c9c1af' },
+  { at: [x, 0.64, z], scale: [0.41, 0.062, 1.33], color: '#e0d8c6' },
 ]);
 const mounts = stands.flatMap(({ x, z, side }): Placement[] => [-0.36, 0.36].map((offset) => ({
   at: [x + side * 0.014, 1.02, z + offset], scale: [0.116, 0.72, 0.054],
@@ -326,7 +326,7 @@ export function GardenCourt({ active }: { active: boolean }) {
       <boxGeometry /><meshStandardMaterial roughness={0.77} />
     </GardenInstances>
     <GardenInstances name="Bronze photo mounts" items={mounts}>
-      <boxGeometry /><meshStandardMaterial color="#685044" roughness={0.43} metalness={0.33} />
+      <boxGeometry /><meshStandardMaterial color="#746652" roughness={0.43} metalness={0.33} />
     </GardenInstances>
   </group>;
 }

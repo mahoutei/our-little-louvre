@@ -61,7 +61,7 @@ test('a missing gallery model leaves the collection available', async ({ page })
   await page.route('**/models/gallery.glb', (route) => route.fulfill({ status: 404, body: 'Missing model' }));
   await page.goto('/');
   await takeBrassKey(page);
-  await page.getByRole('button', { name: 'Go to pyramid door' }).click();
+  await page.getByRole('button', { name: 'Approach the temple doors' }).click();
   await page.getByRole('button', { name: 'Use brass key' }).click();
   await expect(page.getByRole('heading', { name: 'The walkthrough is unavailable' })).toBeVisible();
   await page.getByRole('main').getByRole('button', { name: 'Browse photos' }).click();
@@ -76,7 +76,7 @@ test('a failed courtyard load can be retried without reopening the invitation', 
   await page.unroute('**/models/courtyard.glb');
   await page.getByRole('button', { name: 'Retry walkthrough' }).click();
   await expect(page.getByRole('heading', { name: 'The Courtyard' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Go to pyramid door' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approach the temple doors' })).toBeVisible();
 });
 
 test('the rendered gallery is walkable and the finale opens in place', async ({ page }) => {
@@ -128,7 +128,7 @@ test('the rendered gallery is walkable and the finale opens in place', async ({ 
   await expect(page.getByRole('button', { name: 'Turn sound off' })).toBeVisible();
   expect((await audio()).loops).toBe(0);
   await takeBrassKey(page);
-  const goToDoor = page.getByRole('button', { name: 'Go to pyramid door' });
+  const goToDoor = page.getByRole('button', { name: 'Approach the temple doors' });
   await expect(goToDoor).toBeVisible();
   await expect.poll(async () => (await audio()).loops).toBe(2);
   const beforeBackground = await audio();
@@ -209,7 +209,7 @@ test.describe('phone controls', () => {
     const released = await page.screenshot({ clip });
     await page.waitForTimeout(400);
     expect((await page.screenshot({ clip })).equals(released)).toBe(true);
-    await page.getByRole('button', { name: 'Go to pyramid door' }).tap();
+    await page.getByRole('button', { name: 'Approach the temple doors' }).tap();
     await page.getByRole('button', { name: 'Use brass key' }).tap();
     await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible();
   });

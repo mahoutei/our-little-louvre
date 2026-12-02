@@ -7,22 +7,21 @@ export type Room = 'courtyard' | 'gallery';
 export const modelUrl = (room: Room) => `/models/${room}.glb`;
 
 const wall = (minX: number, maxX: number, minZ: number, maxZ: number): Wall => ({ minX, maxX, minZ, maxZ });
-export const { pyramid, hall, garden } = architecture;
-export const entranceZ = pyramid.centerZ + pyramid.halfWidth;
-export const doorPose: Pose = { x: 0, z: entranceZ + 2.4, yaw: 0, pitch: 0 };
-const pyramidBack = pyramid.centerZ - pyramid.halfWidth;
+export const { temple, hall, garden } = architecture;
+export const entranceZ = temple.doorZ;
+export const doorPose: Pose = { x: 0, z: entranceZ + 2.6, yaw: 0, pitch: 0.05 };
+
+const footprint = (x: number, z: number, halfWidth: number, halfDepth = halfWidth) => (
+  wall(x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth)
+);
 
 export const courtyard = {
-  spawn: { x: -3.5, z: 21.5, yaw: -0.14, pitch: 0.105 },
+  spawn: { x: -1.2, z: 23.2, yaw: -0.06, pitch: 0.115 },
   walls: [
-    wall(-30, -21, -25, 31), wall(21, 30, -25, 31),
-    wall(-30, 30, 28, 31), wall(-30, 30, -25, -16.4),
-    wall(-pyramid.halfWidth, -pyramid.doorHalfWidth, entranceZ - 0.22, entranceZ + 0.06),
-    wall(pyramid.doorHalfWidth, pyramid.halfWidth, entranceZ - 0.22, entranceZ + 0.06),
-    wall(-pyramid.doorHalfWidth, pyramid.doorHalfWidth, entranceZ - 0.025, entranceZ + 0.105),
-    wall(-5.6, -5.4, pyramidBack, entranceZ), wall(5.4, 5.6, pyramidBack, entranceZ),
-    wall(-5.6, 5.6, pyramidBack - 0.05, pyramidBack + 0.2),
-    wall(-13.3, -7.2, -1.7, 4.5), wall(7.2, 13.3, -1.7, 4.5),
+    wall(-35.5, -34.5, -19, 37.5), wall(34.5, 35.5, -19, 37.5),
+    wall(-35.5, 35.5, 37, 37.5), wall(-35.5, 35.5, -19, -18),
+    ...temple.columnX.map((x) => footprint(x, temple.columnZ, temple.columnRadius)),
+    wall(-temple.halfWidth, temple.halfWidth, temple.backZ, entranceZ + 0.06),
   ],
 };
 
@@ -46,9 +45,6 @@ const gallerySideWalls = hall.wings.flatMap(({ side, outerX, nearZ, farZ, doorZ 
   ];
 });
 
-const footprint = (x: number, z: number, halfWidth: number, halfDepth = halfWidth) => (
-  wall(x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth)
-);
 const gardenWalls = [
   footprint(garden.basin.x, garden.basin.z, garden.basin.radius),
   ...[-1, 1].flatMap((side) => [
@@ -78,7 +74,7 @@ export const gallery = {
 export const rooms: Record<Room, { spawn: Pose; walls: Wall[] }> = { courtyard, gallery };
 
 export function isAtEntrance({ x, z }: Point) {
-  return Math.abs(x) <= pyramid.doorHalfWidth && z <= entranceZ + 2.65 && z >= entranceZ;
+  return Math.abs(x) <= temple.doorHalfWidth && z <= entranceZ + 2.65 && z >= entranceZ;
 }
 
 export function isNearEntrance({ x, z }: Point) {

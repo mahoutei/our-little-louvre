@@ -39,6 +39,8 @@ test('the phone walkthrough renders on input and goes idle in both rooms', async
   const modelDownloads = await page.evaluate(() => performance.getEntriesByName(new URL('/models/courtyard.glb', location.href).href)
     .filter((entry) => (entry as PerformanceResourceTiming).transferSize > 0).length);
   expect(modelDownloads).toBe(1);
+  expect(await page.evaluate(() => performance.getEntriesByType('resource')
+    .some(({ name }) => name.endsWith('/materials/courtyard-reflection.webp')))).toBe(false);
   await expect.poll(() => drawCount(page)).toBeGreaterThan(0);
   await expect.poll(() => drawsWhileIdle(page), { timeout: 8000 }).toBe(0);
 
@@ -48,7 +50,7 @@ test('the phone walkthrough renders on input and goes idle in both rooms', async
   finally { await page.keyboard.up('w'); }
   await expect.poll(() => drawsWhileIdle(page), { timeout: 8000 }).toBe(0);
 
-  await page.getByRole('button', { name: 'Go to pyramid door' }).click();
+  await page.getByRole('button', { name: 'Approach the temple doors' }).click();
   await page.getByRole('button', { name: 'Use brass key' }).click();
   await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => drawsWhileIdle(page), { timeout: 8000 }).toBe(0);

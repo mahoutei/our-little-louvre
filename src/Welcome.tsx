@@ -110,7 +110,7 @@ export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse, sound
           <span className="envelope-flap" />
           {revealed
             ? <><span className="entry-key-light" /><span className="entry-key-object"><Icon name="key" size={76} /></span></>
-            : <span className="envelope-seal"><img src="/pyramid.svg" alt="" width="26" height="26" /></span>}
+            : <span className="envelope-seal"><img src="/temple.svg" alt="" width="26" height="26" /></span>}
         </span>
       </div>
       {revealed && <button className="button button--gold entry-key" ref={keyButton} onClick={onStart}>

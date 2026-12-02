@@ -6,7 +6,7 @@ test('the fountain moves nearby and the right-hand lane leads beyond it', async 
   await page.setViewportSize({ width: 390, height: 740 });
   await observeWalkthrough(page);
   await page.goto('/');
-  for (const name of ['Skip opening', 'Take the brass key', 'Go to pyramid door', 'Use brass key']) {
+  for (const name of ['Skip opening', 'Take the brass key', 'Approach the temple doors', 'Use brass key']) {
     await page.getByRole('button', { name, exact: true }).click();
   }
   await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible({ timeout: 30_000 });

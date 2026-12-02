@@ -122,7 +122,7 @@ test('saving a photo in the walkthrough refreshes the same frame and its inspect
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 640, height: 440 });
   await page.goto(origin);
-  for (const name of ['Skip opening', 'Take the brass key', 'Go to pyramid door', 'Use brass key']) {
+  for (const name of ['Skip opening', 'Take the brass key', 'Approach the temple doors', 'Use brass key']) {
     await page.getByRole('button', { name, exact: true }).click();
   }
   await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible();

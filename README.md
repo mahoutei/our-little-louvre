@@ -1,6 +1,6 @@
 # Our Little Louvre
 
-A phone-first, first-person museum for two. Enter through the golden-afternoon courtyard, explore the Gallery of Us and the New Wing's glass-roofed garden court, and find a letter at the final exhibit. The ten original photos are fictional travel memories bundled with the site. Your uploads and the private letter live in Supabase.
+A phone-first, first-person museum for two. Unlock the bronze doors beneath a Doric limestone portico, explore the Gallery of Us and the New Wing's glass-roofed garden court, and find a letter at the final exhibit. The ten original photos are fictional travel memories bundled with the site. Your uploads and the private letter live in Supabase.
 
 ## A museum for two
 
@@ -159,7 +159,7 @@ The repository includes `vercel.json` and a serverless Hono entry point at `api/
 ## Exhibits and models
 
 - The ten baked originals and the demo letter come from `public/content/exhibits.json`, which also seeds the private database. Each photograph has a frame thumbnail and a display copy. Replacements keep their original Blender anchor or New Wing slot. New photographs added through **Hang a memory** use the procedural New Wing.
-- Blender generates both architectural shells from `scripts/model-museum.py`. The runtime uses the same room dimensions from `src/museum/architecture.json` for collision. The gallery light map uses the models’ second UV set, and the courtyard uses a reflection panorama rendered from the same architecture. The browser-ready GLBs and maps are already in `public/models` and `public/materials`.
+- Blender generates both architectural shells from `scripts/model-museum.py`. The runtime uses the same room dimensions from `src/museum/architecture.json` for collision. The gallery light map uses the models’ second UV set to carry the light from the glazed atrium onto the stone floor. The browser-ready GLBs and maps are already in `public/models` and `public/materials`.
 - The main gallery export includes the Atrium's glass roof and its baked shadows. The fountain, plants, frames, and additional photo rooms render at runtime. Water animates nearby when visible and settles in reduced-motion mode.
 - To regenerate the baked models, use Blender 4.5 LTS and run the commands below from the repository root. Supply Blender’s executable path if it is outside `PATH`.
 
