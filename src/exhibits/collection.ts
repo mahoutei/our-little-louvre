@@ -1,5 +1,5 @@
 import { MAX_FRAMES_PER_ALLEY } from '../../shared/config';
-import type { Collection, Role, WingAlley, WingExhibit } from '../../shared/types';
+import type { AtriumFrame, Collection, Role, WingAlley, WingExhibit } from '../../shared/types';
 import { exhibitImageUrl, parseManifest } from './manifest';
 
 export const wingRoomLabel = (index: number) => index === 0 ? 'Atrium' : `Room ${index + 1}`;
@@ -60,6 +60,7 @@ export function parseCollection(data: unknown): Collection {
   const museum = record(root.museum, 'museum');
   const member = record(root.member, 'member');
   const manifest = parseManifest(root.manifest, 'private');
+  const atriumFrames = root.atriumFrames === undefined ? undefined : parseAtriumFrames(root.atriumFrames);
 
   const role = member.role === 'OWNER' || member.role === 'PARTNER' ? (member.role as Role) : undefined;
   if (!role) throw new Error('Invalid member role.');
@@ -80,7 +81,8 @@ export function parseCollection(data: unknown): Collection {
     indexes.add(index);
     if (!Array.isArray(alley.exhibits)) throw new Error('Missing alley exhibits.');
     const remaining = Number(alley.remaining);
-    if (!Number.isInteger(remaining) || remaining < 0 || remaining > capacity) {
+    const frameLimit = index === 0 && atriumFrames ? MAX_FRAMES_PER_ALLEY : capacity;
+    if (!Number.isInteger(remaining) || remaining < 0 || remaining > frameLimit) {
       throw new Error('Invalid free frame count.');
     }
     const exhibits = alley.exhibits.map((exhibit) => wingExhibit(exhibit, index, seen));
@@ -105,5 +107,20 @@ export function parseCollection(data: unknown): Collection {
     },
     manifest,
     wing: { capacity, alleys, total },
+    ...(atriumFrames && { atriumFrames }),
   };
+}
+
+function parseAtriumFrames(value: unknown): AtriumFrame[] {
+  if (!Array.isArray(value) || value.length !== MAX_FRAMES_PER_ALLEY) throw new Error('Invalid Atrium frames.');
+  const frames = value.map((entry): AtriumFrame => {
+    const { slotIndex, style, occupied } = record(entry, 'Atrium frame');
+    if (typeof slotIndex !== 'number' || !Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= MAX_FRAMES_PER_ALLEY
+      || (style !== null && style !== 'bronze' && style !== 'limestone') || typeof occupied !== 'boolean') {
+      throw new Error('Invalid Atrium frame.');
+    }
+    return { slotIndex, style, occupied };
+  });
+  if (new Set(frames.map(({ slotIndex }) => slotIndex)).size !== frames.length) throw new Error('Duplicate Atrium frame.');
+  return frames.sort((a, b) => a.slotIndex - b.slotIndex);
 }

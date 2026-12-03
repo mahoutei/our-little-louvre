@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useGLTF } from '@react-three/drei';
 import { Quaternion, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three';
 import type { Ray } from 'three';
+import type { AtriumFrameStyle } from '../../shared/types';
 import type { DisplayExhibit, Manifest } from '../exhibits/manifest';
 import { modelUrl } from './layout';
 import { AimLight } from './Scenery';
@@ -72,24 +73,31 @@ function PictureLight({ edge, finale }: { edge: number; finale: boolean }) {
   </>;
 }
 
-export function ExhibitFrame({ placement, onInspect, enabled, size: customSize, lit = true, daylit = false }: {
-  placement: FramePlacement; onInspect: (exhibit: DisplayExhibit) => void; enabled: (ray: Ray, point: Vector3, placement: FramePlacement) => boolean;
-  size?: number; lit?: boolean; daylit?: boolean;
+export function ExhibitFrame({ placement, name, onInspect, enabled, size: customSize, lit = true, daylit = false, style = 'bronze' }: {
+  placement: Omit<FramePlacement, 'exhibit'> & { exhibit?: DisplayExhibit }; name: string;
+  onInspect?: () => void; enabled: (ray: Ray, point: Vector3, name: string, orientation: Quaternion) => boolean;
+  size?: number; lit?: boolean; daylit?: boolean; style?: AtriumFrameStyle;
 }) {
   const { exhibit, position, orientation, finale } = placement;
   const size = customSize ?? (finale ? 2.38 : 1.66);
   const edge = size / 2;
   const matSize = size - (finale ? 0.064 : 0.042);
 
-  return <group name={exhibit.id} position={position} quaternion={orientation} onClick={(event) => {
+  const stone = style === 'limestone';
+  return <group name={name} position={position} quaternion={orientation} onClick={onInspect ? (event) => {
     event.stopPropagation();
-    if (enabled(event.ray, event.point, placement)) onInspect(exhibit);
-  }}>
+    if (enabled(event.ray, event.point, name, orientation)) onInspect();
+  } : undefined}>
     <mesh position={[0, 0, 0.006]}><boxGeometry args={[size, size, 0.12]} />
-      <meshStandardMaterial color="#796950" roughness={0.46} metalness={0.44} /></mesh>
+      <meshStandardMaterial color={stone ? '#d4c7af' : '#796950'} roughness={stone ? 0.79 : 0.46}
+        metalness={stone ? 0 : 0.44} emissive={daylit ? (stone ? '#6b6050' : '#463021') : '#000000'} emissiveIntensity={0.36} /></mesh>
     <mesh position={[0, 0, 0.071]}><boxGeometry args={[matSize, matSize, 0.014]} /><meshStandardMaterial color="#e4dfd2"
       emissive={daylit ? '#e4dfd2' : '#000000'} emissiveIntensity={0.19} roughness={0.93} /></mesh>
-    {exhibit.published && <PhotoSurface key={exhibit.thumbnailUrl} url={exhibit.thumbnailUrl} size={matSize - size * 0.09} daylit={daylit} />}
+    {exhibit?.published && <PhotoSurface key={exhibit.thumbnailUrl} url={exhibit.thumbnailUrl} size={matSize - size * 0.09} daylit={daylit} />}
+    {!exhibit && <mesh position={[0, 0, 0.082]}>
+      <planeGeometry args={[matSize - size * 0.09, matSize - size * 0.09]} />
+      <meshStandardMaterial color="#b3a997" emissive="#867862" emissiveIntensity={0.17} roughness={0.95} />
+    </mesh>}
     <mesh position={[0, -edge - 0.22, 0.004]}><boxGeometry args={[0.41, 0.12, 0.032]} /><meshStandardMaterial color="#8a7c65" metalness={0.27} roughness={0.55} /></mesh>
     {lit && <PictureLight edge={edge} finale={finale} />}
   </group>;

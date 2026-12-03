@@ -6,6 +6,7 @@ import { api } from './api/client';
 import { demoCollection } from './api/demo';
 import { useMuseumSound } from './audio/useMuseumSound';
 import { useAuth } from './auth/AuthProvider';
+import { AtriumFrames } from './exhibits/AtriumFrames';
 import { parseCollection } from './exhibits/collection';
 import { ExhibitPanel } from './exhibits/ExhibitPanel';
 import { loadManifest } from './exhibits/manifest';
@@ -64,6 +65,7 @@ export function App() {
   const [collection, setCollection] = useState<Collection>();
   const [contentFailed, setContentFailed] = useState(false);
   const [selection, setSelection] = useState<{ exhibit: DisplayExhibit; letter?: boolean }>();
+  const [atriumPanel, setAtriumPanel] = useState<{ initialSlot?: number }>();
   const [visited, setVisited] = useState(false);
   const [visitWingRooms, setVisitWingRooms] = useState<WingAlley[]>();
   const [reset, setReset] = useState(0);
@@ -82,6 +84,10 @@ export function App() {
   const retryAttempt = useRef(0);
   const manifest = collection?.manifest;
   const wing = collection?.wing;
+  const atriumFrames = collection?.atriumFrames;
+  const selectedFrame = !demo && atriumFrames && selection
+    ? wing?.alleys.find(({ index }) => index === 0)?.exhibits.find(({ id }) => id === selection.exhibit.id)?.slotIndex
+    : undefined;
   const wingRooms = useMemo(() => visibleWingRooms(wing), [wing]);
   const { status: soundStatus, toggle: toggleSound, playLatch } = useMuseumSound(
     view !== 'museum' || failed || !ready ? 'silent' : ready === 'gallery' && readingLetter ? 'letter' : ready,
@@ -190,7 +196,8 @@ export function App() {
   }
 
   const openExhibit = useCallback((exhibit: DisplayExhibit, letter?: boolean) => setSelection({ exhibit, letter }), []);
-  function applyPhotoChange(next: Collection, removed: boolean) {
+  const openAtriumFrame = useCallback((initialSlot: number) => setAtriumPanel({ initialSlot }), []);
+  function applyCollectionChange(next: Collection, removed = false) {
     load.current = Promise.resolve(next);
     if (visited) setVisitWingRooms((previous) => visibleWingRooms(next.wing, previous ?? wingRooms));
     setCollection(next);
@@ -240,6 +247,11 @@ export function App() {
             onClick={() => setMenuOpen(!menuOpen)}><Icon name={menuOpen ? 'close' : 'menu'} /> Visit menu</button>
           <nav id="visit-options" className="visit-menu-panel" aria-label="Museum" hidden={!menuOpen}>
             <button className="masthead-link" type="button" onClick={browse}><Icon name="collection" /> Browse photos</button>
+            {!demo && atriumFrames && <button className="masthead-link" type="button" onClick={() => {
+              menuButton.current?.focus({ preventScroll: true });
+              setMenuOpen(false);
+              setAtriumPanel({});
+            }}><Icon name="collection" /> Atrium frames</button>}
             <button className="masthead-link" type="button" disabled={loading || failed || unlocking} onClick={() => {
               setReset((current) => current + 1);
               setMenuOpen(false);
@@ -268,7 +280,8 @@ export function App() {
           {visited && !failed && <MuseumBoundary onFailure={failWalkthrough}>
             <Suspense fallback={null}>
               <Museum room={room} manifest={manifest} wingRooms={visitWingRooms ?? wingRooms}
-                active={view === 'museum' && !selection && !loading && !unlocking && !menuOpen} visible={view === 'museum'} reset={reset}
+                active={view === 'museum' && !selection && !atriumPanel && !loading && !unlocking && !menuOpen} visible={view === 'museum'} reset={reset}
+                atriumFrames={atriumFrames} onOpenAtriumFrame={!demo && atriumFrames ? openAtriumFrame : undefined}
                 doorRequest={doorRequest} unlocking={unlocking} onDoorProximity={setAtDoor} onUnlock={unlockDoor}
                 onReady={setReady} onDoorOpened={enterGallery} onOpen={openExhibit} onFailure={failWalkthrough} />
             </Suspense>
@@ -297,9 +310,15 @@ export function App() {
       )}
       {selection && <ExhibitPanel key={selection.exhibit.id} exhibit={selection.exhibit} startWithLetter={selection.letter} onClose={() => setSelection(undefined)}
         onLetterVisibilityChange={setReadingLetter}
-        focusFallback={region} photoEditing={demo ? undefined : { getToken, onChange: applyPhotoChange }}
+        onManageFrame={selectedFrame === undefined ? undefined : () => {
+          setSelection(undefined);
+          openAtriumFrame(selectedFrame);
+        }}
+        focusFallback={region} photoEditing={demo ? undefined : { getToken, onChange: applyCollectionChange }}
         letter={selection.exhibit.id === manifest?.finale.exhibitId ? manifest.finale.letterParagraphs : undefined}
         letterTitle={manifest?.finale.letterTitle} />}
+      {atriumPanel && collection && !demo && <AtriumFrames collection={collection} initialSlot={atriumPanel.initialSlot}
+        getToken={getToken} onChange={applyCollectionChange} onClose={() => setAtriumPanel(undefined)} focusFallback={region} />}
     </div>
   );
 }

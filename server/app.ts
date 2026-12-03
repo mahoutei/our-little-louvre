@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { Hono } from 'hono';
-import { LIMITS, STORAGE_BUCKET, UPLOAD_IMAGE_TYPES } from '../shared/config.js';
-import { nextWingSlot, WingFullError } from '../shared/slots.js';
+import { LIMITS, MAX_FRAMES_PER_ALLEY, STORAGE_BUCKET, UPLOAD_IMAGE_TYPES } from '../shared/config.js';
+import { highestAlley, nextWingSlot, WingFullError, type TargetSlot } from '../shared/slots.js';
 import type { ExhibitPatch, NewExhibitInput, WingSlot } from '../shared/types.js';
 import { fieldsFrom, tidyCaption, validateExhibitFields } from '../shared/validation.js';
 import { allowedEmailResult, memberView, pauseMessageFor, requireMember, requireOpenMuseum, type AppBindings } from './auth.js';
 import { env } from './env.js';
 import { ApiError, readJson } from './http.js';
 import { prisma } from './prisma.js';
-import { buildCollection, buildStudioData, isPrivatePhotoPath, readLetter, removeStoragePaths } from './serialize.js';
+import { atriumFrameViews, buildCollection, buildStudioData, isPrivatePhotoPath, readLetter, removeStoragePaths } from './serialize.js';
 import { supabaseAdmin } from './supabase.js';
 
 const app = new Hono<AppBindings>().basePath('/api');
@@ -71,6 +71,10 @@ function validDimension(value: unknown): number | undefined {
   return Number.isInteger(number) && number > 0 && number <= 20_000 ? number : undefined;
 }
 
+function validAtriumSlotIndex(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAX_FRAMES_PER_ALLEY;
+}
+
 function parseUploadPath(value: unknown, authId: string) {
   const path = typeof value === 'string' ? value : '';
   const match = PATH_PATTERN.exec(path);
@@ -123,6 +127,7 @@ app.use('/uploads', requireMember, requireOpenMuseum);
 app.use('/uploads/*', requireMember, requireOpenMuseum);
 app.use('/exhibits', requireMember, requireOpenMuseum);
 app.use('/exhibits/*', requireMember, requireOpenMuseum);
+app.use('/atrium-frames/*', requireMember, requireOpenMuseum);
 app.use('/letter', requireMember, requireOpenMuseum);
 
 app.get('/me', (c) => {
@@ -150,6 +155,26 @@ app.get('/collection', async (c) => {
 
 app.get('/studio', async (c) => {
   return c.json(await buildStudioData(c.get('member')));
+});
+
+app.patch('/atrium-frames/:slotIndex', async (c) => {
+  const indexParam = c.req.param('slotIndex');
+  const slotIndex = Number(indexParam);
+  if (!validAtriumSlotIndex(slotIndex) || String(slotIndex) !== indexParam) {
+    throw new ApiError(400, 'Choose one of the six Atrium positions.');
+  }
+  const body = await readJson<{ style?: unknown } | null>(c);
+  const style = body?.style;
+  if (style !== null && style !== 'bronze' && style !== 'limestone') {
+    throw new ApiError(400, 'Choose bronze, limestone, or remove the frame.');
+  }
+  await withExhibitLock((tx) => tx.atriumFrame.upsert({
+    where: { slotIndex },
+    create: { slotIndex, style },
+    update: { style },
+  }));
+  const collection = await buildCollection(c.get('member'), c.req.query('view') !== 'gallery');
+  return c.json({ collection });
 });
 
 app.post('/uploads', async (c) => {
@@ -212,6 +237,10 @@ app.post('/exhibits', async (c) => {
   let createdSlot: WingSlot;
   try {
     const fields = fieldsOrThrow(body as Partial<NewExhibitInput>);
+    const { atriumSlotIndex } = body;
+    if (atriumSlotIndex !== undefined && !validAtriumSlotIndex(atriumSlotIndex)) {
+      throw new ApiError(400, 'Choose one of the six Atrium positions.');
+    }
     createdSlot = await withExhibitLock(async (tx) => {
       const existing = await tx.exhibit.findMany({
         where: { origin: 'WING' },
@@ -220,17 +249,30 @@ app.post('/exhibits', async (c) => {
       const hung = existing.find((exhibit) => exhibit.imagePath === image.path && exhibit.thumbPath === thumb.path);
       const { alleyIndex, slotIndex } = hung ?? {};
       const retry = alleyIndex != null && slotIndex != null;
-      if (!retry) await verifyNewUpload(tx, authId, image.path, thumb.path);
-      const target = retry
-        ? { alleyIndex, slotIndex, newAlley: false }
-        : nextWingSlot(existing, env.alleyCapacity, env.maxAlleys);
-      const takenInAlley = existing.filter((exhibit) =>
+      const atriumFrames = atriumFrameViews(existing, await tx.atriumFrame.findMany());
+      const availableFrames = atriumFrames.filter(({ style, occupied }) => style !== null && !occupied);
+      let target: TargetSlot;
+      if (retry) {
+        if (atriumSlotIndex !== undefined && (alleyIndex !== 0 || slotIndex !== atriumSlotIndex)) {
+          throw new ApiError(409, 'That upload is already in another frame.');
+        }
+        target = { alleyIndex, slotIndex, newAlley: false };
+      } else if (atriumSlotIndex !== undefined) {
+        if (!availableFrames.some(({ slotIndex }) => slotIndex === atriumSlotIndex)) {
+          throw new ApiError(409, 'That Atrium frame is no longer available.');
+        }
+        target = { alleyIndex: 0, slotIndex: atriumSlotIndex, newAlley: highestAlley(existing) < 0 };
+      } else {
+        target = nextWingSlot(existing, env.alleyCapacity, env.maxAlleys, atriumFrames);
+      }
+      const freeInAlley = target.alleyIndex === 0 ? availableFrames.length : env.alleyCapacity - existing.filter((exhibit) =>
         exhibit.alleyIndex === target.alleyIndex
         && exhibit.slotIndex !== null
         && exhibit.slotIndex >= 0
         && exhibit.slotIndex < env.alleyCapacity
       ).length;
       if (!retry) {
+        await verifyNewUpload(tx, authId, image.path, thumb.path);
         await tx.exhibit.create({
           data: {
             ...fields,
@@ -248,7 +290,7 @@ app.post('/exhibits', async (c) => {
       }
       return {
         ...target,
-        remainingInAlley: Math.max(0, env.alleyCapacity - takenInAlley - (retry ? 0 : 1)),
+        remainingInAlley: Math.max(0, freeInAlley - (retry ? 0 : 1)),
       };
     });
   } catch (error) {
@@ -258,7 +300,7 @@ app.post('/exhibits', async (c) => {
     });
     throw error;
   }
-  return c.json({ collection: await buildCollection(member, true), slot: createdSlot });
+  return c.json({ collection: await buildCollection(member, c.req.query('view') !== 'gallery'), slot: createdSlot });
 });
 
 app.patch('/exhibits/:id', async (c) => {

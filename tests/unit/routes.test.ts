@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
   },
   paused: false,
+  alleyCapacity: 6,
   getUser: vi.fn(),
   findUnique: vi.fn(),
   upsert: vi.fn(),
@@ -19,6 +20,8 @@ const state = vi.hoisted(() => ({
   exhibitCreate: vi.fn(),
   exhibitUpdate: vi.fn(),
   exhibitDelete: vi.fn(),
+  atriumFrameFindMany: vi.fn(),
+  atriumFrameUpsert: vi.fn(),
   letterFindFirst: vi.fn(),
   letterFindUnique: vi.fn(),
   letterUpdateMany: vi.fn(),
@@ -48,7 +51,7 @@ vi.mock('../../server/env', () => ({
     get partnerPaused() { return state.paused; },
     partnerPausedMessage: 'Dean is cooking something',
     museumName: 'Our Little Louvre',
-    alleyCapacity: 6,
+    get alleyCapacity() { return state.alleyCapacity; },
     maxAlleys: 24,
   },
   serverReady: () => true,
@@ -68,6 +71,7 @@ vi.mock('../../server/prisma', () => ({
       update: state.exhibitUpdate,
       delete: state.exhibitDelete,
     },
+    atriumFrame: { findMany: state.atriumFrameFindMany },
     letter: {
       findFirst: state.letterFindFirst,
       findUnique: state.letterFindUnique,
@@ -150,6 +154,7 @@ const transactionClient = {
     update: state.exhibitUpdate,
     delete: state.exhibitDelete,
   },
+  atriumFrame: { findMany: state.atriumFrameFindMany, upsert: state.atriumFrameUpsert },
   discardedUpload: { createMany: state.discardPaths, findFirst: state.findDiscardedPath },
 };
 
@@ -157,11 +162,13 @@ describe('private routes', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     state.paused = false;
+    state.alleyCapacity = 6;
     state.getUser.mockResolvedValue({ data: { user: { id: 'auth-1', email: 'owner@example.com' } }, error: null });
     state.findUnique.mockResolvedValue(state.member);
     state.list.mockResolvedValue({ data: [], error: null });
     state.remove.mockResolvedValue({ data: [], error: null });
     state.exhibitFindMany.mockResolvedValue([]);
+    state.atriumFrameFindMany.mockResolvedValue([]);
     state.transaction.mockImplementation(async (run) => run(transactionClient));
     state.discardPaths.mockResolvedValue({ count: 2 });
     state.findDiscardedPath.mockResolvedValue(null);
@@ -276,6 +283,117 @@ describe('private routes', () => {
     });
     expect(state.exhibitCreate).not.toHaveBeenCalled();
     expect(state.remove).not.toHaveBeenCalled();
+  });
+
+  it('returns all six frame states and preserves the published photograph when its frame is removed and restored', async () => {
+    const frames = new Map<number, 'bronze' | 'limestone' | null>();
+    state.atriumFrameFindMany.mockImplementation(async () =>
+      [...frames].map(([slotIndex, style]) => ({ slotIndex, style }))
+    );
+    state.atriumFrameUpsert.mockImplementation(async ({ create, update }) => {
+      frames.set(create.slotIndex, frames.has(create.slotIndex) ? update.style : create.style);
+      return create;
+    });
+    state.exhibitFindMany.mockImplementation(async ({ where }) =>
+      where.origin === 'ORIGINAL' ? originals : [hungExhibit]
+    );
+
+    const response = await app.request('/api/atrium-frames/2?view=gallery', json({ style: null }, 'PATCH'));
+    expect(response.status).toBe(200);
+    const { collection } = await response.json();
+    expect(collection.atriumFrames).toEqual([
+      { slotIndex: 0, style: 'bronze', occupied: false },
+      { slotIndex: 1, style: 'bronze', occupied: false },
+      { slotIndex: 2, style: null, occupied: true },
+      { slotIndex: 3, style: 'bronze', occupied: false },
+      { slotIndex: 4, style: 'bronze', occupied: false },
+      { slotIndex: 5, style: 'bronze', occupied: false },
+    ]);
+    expect(collection.wing.alleys[0].exhibits[0].id).toBe(hungExhibit.id);
+    expect(state.exhibitUpdate).not.toHaveBeenCalled();
+    expect(state.exhibitDelete).not.toHaveBeenCalled();
+    expect(state.remove).not.toHaveBeenCalled();
+
+    const restored = await app.request('/api/atrium-frames/2', json({ style: 'limestone' }, 'PATCH'));
+    expect(restored.status).toBe(200);
+    expect((await restored.json()).collection).toMatchObject({
+      atriumFrames: expect.arrayContaining([{ slotIndex: 2, style: 'limestone', occupied: true }]),
+      wing: { alleys: [{ exhibits: [{ id: hungExhibit.id }] }] },
+    });
+  });
+
+  it.each([
+    ['6', { style: 'bronze' }],
+    ['1.2', { style: 'bronze' }],
+    ['2', { style: 'granite' }],
+    ['2', {}],
+  ])('rejects an invalid Atrium frame update at %s', async (slot, body) => {
+    const response = await app.request(`/api/atrium-frames/${slot}`, json(body, 'PATCH'));
+    expect(response.status).toBe(400);
+    expect(state.atriumFrameUpsert).not.toHaveBeenCalled();
+  });
+
+  it('requires a member and respects the partner pause when changing an Atrium frame', async () => {
+    const request = json({ style: null }, 'PATCH');
+    const unsigned = await app.request('/api/atrium-frames/2', { ...request, headers: { 'Content-Type': 'application/json' } });
+    expect(unsigned.status).toBe(401);
+    state.paused = true;
+    state.findUnique.mockResolvedValue({ ...state.member, role: 'PARTNER' });
+    const paused = await app.request('/api/atrium-frames/2', request);
+    expect(paused.status).toBe(423);
+    expect(state.atriumFrameUpsert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the chosen Atrium frame', [], 5, { alleyIndex: 0, slotIndex: 5 }],
+    ['the next open frame', [{ slotIndex: 0, style: null }], undefined, { alleyIndex: 0, slotIndex: 1 }],
+    ['an overflow room', Array.from({ length: 6 }, (_, slotIndex) => ({ slotIndex, style: null })), undefined,
+      { alleyIndex: 1, slotIndex: 0 }],
+  ])('hangs a new photograph in %s', async (_label, frameStates, atriumSlotIndex, expected) => {
+    state.alleyCapacity = 2;
+    state.atriumFrameFindMany.mockResolvedValue(frameStates);
+    state.exhibitFindMany.mockImplementation(async ({ where }) => where.origin === 'ORIGINAL' ? originals : []);
+    state.list.mockResolvedValue({
+      data: [{ name: `${base}-full.webp` }, { name: `${base}-thumb.webp` }],
+      error: null,
+    });
+    const response = await app.request('/api/exhibits', json({ ...newExhibit, atriumSlotIndex }));
+    expect(response.status).toBe(200);
+    expect((await response.json()).slot).toMatchObject(expected);
+    expect(state.exhibitCreate).toHaveBeenCalledExactlyOnceWith({ data: expect.objectContaining(expected) });
+  });
+
+  it('keeps unpublished photos out of the collection returned to the walkthrough after an upload', async () => {
+    const hidden = { ...hungExhibit, published: false, imagePath: '/kept.webp', thumbPath: '/kept-thumb.webp' };
+    state.exhibitFindMany.mockImplementation(async ({ where }) => where.origin === 'ORIGINAL' ? originals : [hidden]);
+    state.list.mockResolvedValue({
+      data: [{ name: `${base}-full.webp` }, { name: `${base}-thumb.webp` }], error: null,
+    });
+
+    const response = await app.request('/api/exhibits?view=gallery', json({ ...newExhibit, atriumSlotIndex: 3 }));
+    expect(response.status).toBe(200);
+    const { collection } = await response.json();
+    expect(collection.wing.alleys[0].exhibits).toEqual([]);
+    expect(collection.atriumFrames[2].occupied).toBe(true);
+  });
+
+  it.each([
+    ['removed', 409, [{ slotIndex: 0, style: null }], [], 0],
+    ['occupied by an unpublished photograph', 409, [], [{
+      ...hungExhibit, imagePath: '/kept.webp', thumbPath: '/kept-thumb.webp', published: false,
+    }], 2],
+    ['outside the Atrium', 400, [], [], 6],
+    ['a numeric string', 400, [], [], '2'],
+  ])('rejects adding a photograph to a frame that is %s', async (_label, status, frameStates, wing, atriumSlotIndex) => {
+    state.atriumFrameFindMany.mockResolvedValue(frameStates);
+    state.exhibitFindMany.mockImplementation(async ({ where }) => where.origin === 'ORIGINAL' ? originals : wing);
+    state.list.mockResolvedValue({
+      data: [{ name: `${base}-full.webp` }, { name: `${base}-thumb.webp` }],
+      error: null,
+    });
+    const response = await app.request('/api/exhibits', json({ ...newExhibit, atriumSlotIndex }));
+    expect(response.status).toBe(status);
+    expect(state.exhibitCreate).not.toHaveBeenCalled();
   });
 
   it('keeps shared files when a duplicate exhibit is deleted', async () => {

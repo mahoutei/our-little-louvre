@@ -1,18 +1,23 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import type { Wing, WingExhibit } from '../../shared/types';
+import type { AtriumFrame, Wing, WingExhibit } from '../../shared/types';
 import exhibitFixture from '../../public/content/exhibits.json' with { type: 'json' };
+import { observeWalkthrough, walkTo } from './walkthrough';
 
 const member = { id: 'curator', name: 'Test curator', email: 'curator@example.invalid', role: 'PARTNER' };
 const museum = { name: 'Our Little Louvre' };
 const origin = 'http://127.0.0.1:4174';
 const galleryPhoto = exhibitFixture.exhibits[0];
 
-async function mockGallery(page: Page, photo = galleryPhoto, wing: Wing = { capacity: 6, total: 0, alleys: [] }) {
+function atriumFixture(occupiedSlot?: number): AtriumFrame[] {
+  return Array.from({ length: 6 }, (_, slotIndex) => ({ slotIndex, style: 'bronze', occupied: slotIndex === occupiedSlot }));
+}
+
+async function mockGallery(page: Page, photo = galleryPhoto, wing: Wing = { capacity: 6, total: 0, alleys: [] }, atriumFrames?: AtriumFrame[]) {
   let exhibits = exhibitFixture.exhibits.map((exhibit) => ({ ...exhibit, published: true }));
   const changes = { saves: 0, removals: 0, uploads: 0 };
   const collection = () => ({ museum, member, manifest: { ...exhibitFixture, exhibits },
-    wing });
+    wing, atriumFrames });
   await page.addInitScript((member) => localStorage.setItem('sb-gallery-fixture-auth-token', JSON.stringify({
     access_token: 'gallery-test-session', refresh_token: 'gallery-test-refresh',
     expires_at: Math.floor(Date.now() / 1000) + 3600, user: member,
@@ -38,6 +43,24 @@ async function mockGallery(page: Page, photo = galleryPhoto, wing: Wing = { capa
     if (address.pathname === '/api/uploads') return route.fulfill({ json: { files: ['full', 'thumb'].map((kind) => ({
       kind, path: `curator/replacement-${kind}.webp`, token: 'test-upload', contentType: 'image/webp',
     })) } });
+    if (atriumFrames && address.pathname.startsWith('/api/atrium-frames/')) {
+      expect(request.method()).toBe('PATCH');
+      expect(address.searchParams.get('view')).toBe('gallery');
+      const slotIndex = Number(address.pathname.split('/').at(-1));
+      const { style } = request.postDataJSON() as Pick<AtriumFrame, 'style'>;
+      expect(atriumFrames[slotIndex]).toBeDefined();
+      atriumFrames[slotIndex] = { ...atriumFrames[slotIndex], style };
+      return route.fulfill({ json: { collection: collection() } });
+    }
+    if (atriumFrames && address.pathname === '/api/exhibits' && request.method() === 'POST') {
+      expect(address.searchParams.get('view')).toBe('gallery');
+      const { atriumSlotIndex, title } = request.postDataJSON();
+      expect(atriumSlotIndex).toBe(3);
+      expect(atriumFrames[atriumSlotIndex].style).toBe('limestone');
+      atriumFrames[atriumSlotIndex].occupied = true;
+      wing = { capacity: 6, total: 1, alleys: [{ index: 0, remaining: 5, exhibits: [gardenPhoto(0, atriumSlotIndex, title)] }] };
+      return route.fulfill({ json: { collection: collection(), slot: { alleyIndex: 0, slotIndex: atriumSlotIndex, newAlley: true, remainingInAlley: 5 } } });
+    }
     expect(address.pathname).toBe('/api/exhibits/' + photo.id);
     expect(address.searchParams.get('view')).toBe('gallery');
     if (request.method() === 'PATCH') {
@@ -66,6 +89,85 @@ function gardenPhoto(alleyIndex: number, slotIndex: number, title: string): Wing
   const id = `garden-${alleyIndex}-${slotIndex}`;
   return { ...galleryPhoto, id, slug: id, title, origin: 'WING', published: true, alleyIndex, slotIndex };
 }
+
+test('the Atrium menu can remove, restore and fill one chosen frame', async ({ page }) => {
+  await mockGallery(page, galleryPhoto, undefined, atriumFixture(1));
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(origin);
+  for (const name of ['Skip opening', 'Take the brass key', 'Visit menu', 'Atrium frames']) {
+    await page.getByRole('button', { name, exact: true }).click({ timeout: 5000 });
+  }
+  const panel = page.getByRole('dialog', { name: 'Atrium frames' });
+  await panel.getByRole('button', { name: /Frame 2/ }).click();
+  await expect(panel.getByRole('button', { name: 'Add photo' })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'All frames' }).click();
+  await panel.getByRole('button', { name: /Frame 4/ }).click();
+  await panel.getByRole('button', { name: 'Remove frame', exact: true }).click();
+  await panel.getByRole('button', { name: 'Confirm removal', exact: true }).click();
+  await expect(panel.getByRole('button', { name: 'Add photo' })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Restore as limestone' }).click();
+  await panel.getByRole('button', { name: 'Add photo', exact: true }).click();
+  await panel.locator('input[type=file]').setInputFiles('public/content/photos/02-small.webp');
+  await panel.getByLabel('Title', { exact: true }).fill('A new Atrium memory');
+  await panel.getByLabel('The story').fill('We stayed late in the garden.');
+  await panel.getByLabel('Describe the photograph').fill('The garden after sunset');
+  await panel.getByRole('button', { name: 'Hang this photograph' }).click();
+  await expect(panel.getByText('A new Atrium memory', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Add photo' })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Close Atrium frames' }).click();
+  await expect(page.getByRole('button', { name: 'Visit menu' })).toBeFocused();
+  await page.getByRole('button', { name: 'Visit menu' }).click();
+  await page.getByRole('button', { name: 'Browse photos', exact: true }).click();
+  const photo = page.getByRole('button', { name: 'A new Atrium memory' });
+  await photo.click();
+  const viewer = page.getByRole('dialog', { name: 'A new Atrium memory' });
+  await viewer.getByRole('button', { name: 'Manage frame' }).click();
+  await expect(panel.getByRole('heading', { name: 'Frame 4', exact: true })).toBeFocused();
+  await panel.getByRole('button', { name: 'Remove frame', exact: true }).click();
+  await panel.getByRole('button', { name: 'Confirm removal', exact: true }).click();
+  await expect(panel.getByRole('button', { name: 'Restore as limestone' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Close Atrium frames' }).click();
+  await expect(photo).toBeFocused();
+});
+
+test('an empty Atrium frame opens from the walkway and returns focus', async ({ page }) => {
+  test.setTimeout(90_000);
+  await mockGallery(page, galleryPhoto, undefined, atriumFixture());
+  await observeWalkthrough(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(origin);
+  for (const name of ['Skip opening', 'Take the brass key', 'Approach the temple doors', 'Use brass key']) {
+    await page.getByRole('button', { name, exact: true }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible();
+  await walkTo(page, 'a', 'x', -3.55, -1);
+  await walkTo(page, 'w', 'z', -6.9, -1);
+
+  const canvas = page.locator('.viewport canvas');
+  const touch = { pointerType: 'touch', pointerId: 1, button: 0, clientY: 250 };
+  await canvas.dispatchEvent('pointerdown', { ...touch, clientX: 400 });
+  await canvas.dispatchEvent('pointermove', { ...touch, clientX: 714 });
+  await canvas.dispatchEvent('pointerup', { ...touch, clientX: 714 });
+  const inspect = page.getByRole('button', { name: /Manage frame.*Atrium frame 1/i });
+  await expect(inspect).toBeVisible();
+  await inspect.focus();
+  await page.keyboard.press('e');
+
+  const panel = page.getByRole('dialog', { name: 'Atrium frames' });
+  await expect(panel.getByRole('heading', { name: 'Frame 1', exact: true })).toBeFocused();
+  await expect(panel.getByRole('button', { name: 'Add photo' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(inspect).toBeFocused();
+  await inspect.click();
+  await expect(panel.getByRole('heading', { name: 'Frame 1', exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: 'Remove frame', exact: true }).click();
+  await panel.getByRole('button', { name: 'Confirm removal', exact: true }).click();
+  await expect(panel.getByRole('button', { name: 'Restore as bronze' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Close Atrium frames' }).click();
+  await expect(inspect).toHaveCount(0);
+  await expect(page.locator('main#main-content')).toBeFocused();
+});
 
 test('the central frames are labeled Atrium and additional photographs keep their room number', async ({ page }) => {
   await mockGallery(page, galleryPhoto, {

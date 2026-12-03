@@ -1,3 +1,5 @@
+import type { AtriumFrame } from './types.js';
+
 export class WingFullError extends Error {
   constructor(maxAlleys: number) {
     super(`The New Wing has reached its ${maxAlleys}-alley limit.`);
@@ -56,16 +58,24 @@ export function groupWingRows<T extends WingRow>(rows: readonly T[], capacity: n
  * Picks the first empty frame in hanging order. Gaps left by deleted photographs
  * are filled first; when every existing frame is taken, the next alley opens.
  */
-export function nextWingSlot(exhibits: readonly OccupiedSlot[], capacity: number, maxAlleys: number): TargetSlot {
+export function nextWingSlot(
+  exhibits: readonly OccupiedSlot[],
+  capacity: number,
+  maxAlleys: number,
+  atriumFrames?: readonly AtriumFrame[],
+): TargetSlot {
   if (!Number.isInteger(capacity) || capacity < 1) throw new Error('Alley capacity must be a positive integer.');
   if (!Number.isInteger(maxAlleys) || maxAlleys < 1) throw new Error('Maximum alley count must be a positive integer.');
-  const occupied = occupiedSet(exhibits);
   const highest = highestAlley(exhibits);
-  const lastNewAlley = Math.min(highest + 1, maxAlleys - 1);
+  const openAtriumFrame = atriumFrames?.find(({ style, occupied }) => style !== null && !occupied);
+  if (openAtriumFrame) return { alleyIndex: 0, slotIndex: openAtriumFrame.slotIndex, newAlley: highest < 0 };
+  const occupied = occupiedSet(exhibits);
+  const firstAlley = atriumFrames ? 1 : 0;
+  const lastNewAlley = Math.min(Math.max(highest + 1, firstAlley), maxAlleys - 1);
   // Existing alleys stay usable even if the growth limit was lowered later.
   const lastSearchedAlley = Math.max(highest, lastNewAlley);
 
-  for (let alleyIndex = 0; alleyIndex <= lastSearchedAlley; alleyIndex++) {
+  for (let alleyIndex = firstAlley; alleyIndex <= lastSearchedAlley; alleyIndex++) {
     for (let slotIndex = 0; slotIndex < capacity; slotIndex++) {
       if (occupied.has(key(alleyIndex, slotIndex))) continue;
       return { alleyIndex, slotIndex, newAlley: alleyIndex > highest };

@@ -37,13 +37,28 @@ describe('the visitor layout of the New Wing', () => {
     const photos = Array.from({ length: 6 }, (_, slot) => photo(0, slot));
     const layout = wingVisitLayout([alley(0, ...photos)]);
     expect(layout.overflowRooms).toEqual([]);
-    expect(layout.photos.map(({ exhibit, x, y, z, yaw, wingRoom }) => [exhibit, Math.round(x * 100) / 100, y, z, yaw, wingRoom])).toEqual([
-      [photos[0], -2.34, 1.68, -7.05, -Math.PI / 2, -1], [photos[1], 2.34, 1.68, -7.05, Math.PI / 2, -1],
-      [photos[2], -2.34, 1.68, -11, -Math.PI / 2, -1], [photos[3], 2.34, 1.68, -11, Math.PI / 2, -1],
-      [photos[4], -2.34, 1.68, -14.95, -Math.PI / 2, -1], [photos[5], 2.34, 1.68, -14.95, Math.PI / 2, -1],
+    expect(layout.atriumFrames.map(({ exhibit, x, y, z, yaw }) => [exhibit, Math.round(x * 100) / 100, y, z, yaw])).toEqual([
+      [photos[0], -2.34, 1.68, -7.05, -Math.PI / 2], [photos[1], 2.34, 1.68, -7.05, Math.PI / 2],
+      [photos[2], -2.34, 1.68, -11, -Math.PI / 2], [photos[3], 2.34, 1.68, -11, Math.PI / 2],
+      [photos[4], -2.34, 1.68, -14.95, -Math.PI / 2], [photos[5], 2.34, 1.68, -14.95, Math.PI / 2],
     ]);
-    const [last] = wingVisitLayout([alley(0, photos[5])]).photos;
-    expect(last).toEqual(layout.photos[5]);
+    expect(wingVisitLayout([alley(0, photos[5])]).atriumFrames[5]).toEqual(layout.atriumFrames[5]);
+  });
+
+  it('renders six empty bronze frames in a new collection', () => {
+    const { atriumFrames } = wingVisitLayout([]);
+    expect(atriumFrames.map(({ slotIndex, style, exhibit }) => [slotIndex, style, exhibit])).toEqual(
+      Array.from({ length: 6 }, (_, slot) => [slot, 'bronze', undefined]),
+    );
+  });
+
+  it('omits a removed mount until it is restored and keeps the same photo in its slot', () => {
+    const photograph = photo(0, 3);
+    const rooms = [alley(0, photograph)];
+    expect(wingVisitLayout(rooms, [{ slotIndex: 3, style: null, occupied: true }]).atriumFrames)
+      .not.toContainEqual(expect.objectContaining({ slotIndex: 3 }));
+    expect(wingVisitLayout(rooms, [{ slotIndex: 3, style: 'limestone', occupied: true }]).atriumFrames[3])
+      .toMatchObject({ slotIndex: 3, style: 'limestone', exhibit: photograph });
   });
 
   it('keeps later rooms in the annex when the first room has no public photos', () => {

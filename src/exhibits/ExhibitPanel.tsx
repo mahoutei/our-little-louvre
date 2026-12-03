@@ -14,6 +14,7 @@ type Props = {
   startWithLetter?: boolean;
   focusFallback?: RefObject<HTMLElement | null>;
   onClose: () => void;
+  onManageFrame?: () => void;
   onLetterVisibilityChange?: (visible: boolean) => void;
   photoEditing?: {
     getToken: () => Promise<string | null>;
@@ -21,7 +22,7 @@ type Props = {
   };
 };
 
-export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, focusFallback, onClose, onLetterVisibilityChange, photoEditing }: Props) {
+export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, focusFallback, onClose, onManageFrame, onLetterVisibilityChange, photoEditing }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -145,6 +146,7 @@ export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, fo
               {photoEditing && exhibit.published && <div className="button-row">
                 <button type="button" className="button button--outline" onClick={() => void editPhoto()}>Edit photo</button>
                 <button type="button" className="button button--text" onClick={() => show('remove')}>Remove photo</button>
+                {onManageFrame && <button type="button" className="button button--outline" onClick={onManageFrame}>Manage frame</button>}
               </div>}
               {error && <p className="exhibit-photo-error" role="alert">{error}</p>}
             </div>

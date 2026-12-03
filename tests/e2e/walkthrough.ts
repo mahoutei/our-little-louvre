@@ -13,11 +13,16 @@ export async function observeWalkthrough(page: Page) {
   // Read the active renderer without exposing instrumentation in the shipped app.
   await page.addInitScript(() => {
     let renderer = 0;
+    const renderers = new Map<number, unknown>();
     const observed = new WeakSet<object>();
     Object.assign(window, {
       __REACT_DEVTOOLS_GLOBAL_HOOK__: {
         supportsFiber: true,
-        inject: () => ++renderer,
+        renderers,
+        inject: (implementation: unknown) => {
+          renderers.set(++renderer, implementation);
+          return renderer;
+        },
         onCommitFiberRoot: (_renderer: unknown, root: { containerInfo?: { getState: () => {
           camera: { position: { x: number; z: number } };
           scene: { isScene?: boolean; getObjectByName(name: string): unknown };

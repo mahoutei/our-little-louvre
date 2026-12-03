@@ -4,23 +4,30 @@ import {
   MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3,
 } from 'three';
 import type { Material } from 'three';
-import type { WingAlley } from '../../shared/types';
+import type { AtriumFrameStyle, Collection, WingAlley } from '../../shared/types';
 import type { FramePlacement } from './ExhibitFrames';
 import { WING, alleyCenterZ, alleyEndZ, alleyStartZ, wingVisitLayout } from './wingLayout';
 import { hall } from './layout';
 import { AimLight } from './Scenery';
 
 export type WingPlacement = FramePlacement & { wingRoom: number; featured: boolean };
+export type AtriumPlacement = Pick<FramePlacement, 'position' | 'orientation' | 'finale'> & {
+  exhibit?: FramePlacement['exhibit']; slotIndex: number; style: AtriumFrameStyle;
+};
 
-export function useWingPlacements(rooms: readonly WingAlley[]) {
+export function useWingPlacements(rooms: readonly WingAlley[], frameStates?: Collection['atriumFrames']) {
   return useMemo(() => {
-    const { photos, overflowRooms } = wingVisitLayout(rooms);
+    const { photos, atriumFrames, overflowRooms } = wingVisitLayout(rooms, frameStates);
     const placements: WingPlacement[] = photos.map(({ exhibit, x, y, z, yaw, wingRoom, featured }) => ({
       exhibit, position: new Vector3(x, y, z), orientation: new Quaternion().setFromEuler(new Euler(0, yaw, 0)),
       finale: false, wingRoom, featured,
     }));
-    return { placements, overflowRooms };
-  }, [rooms]);
+    const atrium: AtriumPlacement[] = atriumFrames.map(({ slotIndex, style, exhibit, x, y, z, yaw }) => ({
+      slotIndex, style, exhibit, finale: false, position: new Vector3(x, y, z),
+      orientation: new Quaternion().setFromEuler(new Euler(0, yaw, 0)),
+    }));
+    return { atrium, placements, overflowRooms };
+  }, [rooms, frameStates]);
 }
 
 function Plaque({ text, position, width = 1.6, height = 0.42, rotationY = 0 }: {

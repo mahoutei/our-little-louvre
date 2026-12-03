@@ -191,6 +191,16 @@ kbd { display: inline-grid; place-items: center; min-width: 1.14rem; height: 1.2
 .letter-body .button { margin-top: 1.4rem; }
 .exhibit-dialog button:focus-visible { outline-color: #956b39; }
 
+.atrium-frame-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; margin-top: 1.25rem; }
+.atrium-frame-list .button { display: grid; justify-content: start; gap: 0.2rem; text-align: left; }
+.atrium-frame-list small { color: #6f5331; font-size: 0.72rem; }
+.atrium-frame-detail { padding-top: 0.15rem; }
+.atrium-frame-detail h3 { margin: 0.5rem 0; font: 400 clamp(1.7rem, 5vw, 2.5rem)/1.1 var(--serif); }
+.atrium-frame-back { padding-inline: 0; }
+.atrium-frame-detail .studio-upload { margin-top: 1rem; }
+.atrium-frame-detail .studio-drop { --studio-muted: #cab9a5; color: #f1e7d8; }
+.atrium-frame-progress { margin-top: 0.9rem; color: #6f5331; }
+
 @media (pointer: coarse) {
   .door-prompt { display: none; }
   .movement-hints { display: none; }

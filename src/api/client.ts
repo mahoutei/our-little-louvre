@@ -1,4 +1,5 @@
 import type {
+  AtriumFrameStyle,
   Collection,
   ExhibitPatch,
   LetterView,
@@ -84,12 +85,14 @@ export const api = {
     }),
   discardUploads: (token: string, paths: string[]) =>
     request<{ ok: true }>('/uploads/discard', { token, method: 'POST', body: { paths } }),
-  createExhibit: (token: string, input: NewExhibitInput) =>
-    request<{ collection: Collection; slot: WingSlot }>('/exhibits', { token, method: 'POST', body: input }),
+  createExhibit: (token: string, input: NewExhibitInput, view?: 'gallery') =>
+    request<{ collection: Collection; slot: WingSlot }>(`/exhibits${view ? '?view=gallery' : ''}`, { token, method: 'POST', body: input }),
   updateExhibit: (token: string, id: string, patch: ExhibitPatch, view?: 'gallery') =>
     request<{ collection: Collection }>(`/exhibits/${encodeURIComponent(id)}${view ? '?view=gallery' : ''}`, { token, method: 'PATCH', body: patch }),
   deleteExhibit: (token: string, id: string, view?: 'gallery') =>
     request<{ collection: Collection }>(`/exhibits/${encodeURIComponent(id)}${view ? '?view=gallery' : ''}`, { token, method: 'DELETE' }),
+  updateAtriumFrame: (token: string, slotIndex: number, style: AtriumFrameStyle | null) =>
+    request<{ collection: Collection }>(`/atrium-frames/${slotIndex}?view=gallery`, { token, method: 'PATCH', body: { style } }),
   saveLetter: (token: string, letter: { title: string; paragraphs: string[]; updatedAt: string }) =>
     request<{ letter: LetterView; collection: Collection }>('/letter', { token, method: 'PUT', body: letter }),
 };

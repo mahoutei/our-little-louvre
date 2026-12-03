@@ -19,7 +19,7 @@ export function Architecture({ room, scene }: { room: Room; scene: Object3D }) {
     scene.traverse((object) => {
       if (!(object instanceof Mesh)) return;
       object.receiveShadow = true;
-      object.castShadow = object.name !== 'Pavers' && object.name !== 'Pool';
+      object.castShadow = !['Pavers', 'Pool', 'Processional Stone'].includes(object.name);
     });
   }, [room, scene]);
   return <primitive object={scene} />;
@@ -75,21 +75,21 @@ export function CourtyardLight({ unlocking, onDoorOpened }: { unlocking: boolean
   const thresholdLight = useRef<SpotLight>(null);
   return <>
     <Sky />
-    <hemisphereLight color="#c5d9e8" groundColor="#a68465" intensity={0.78} />
+    <hemisphereLight color="#c5d9e8" groundColor="#a88a6c" intensity={0.72} />
     <directionalLight color="#ffd4a2" position={afternoonSun} intensity={1.35} castShadow
       shadow-mapSize={[1024, 1024]} shadow-camera-left={-37} shadow-camera-right={37}
       shadow-camera-top={29} shadow-camera-bottom={-29} shadow-camera-far={110} shadow-normalBias={0.055} />
     {[-16, -8, 0, 8, 16].map((x) => <AimLight key={x} position={[x, 0.6, -12.6]} target={[x, 6.8, -16.5]} color="#ffbd76" intensity={55} angle={0.63} distance={20} />)}
     <AimLight ref={thresholdLight} position={[0, 2.7, entranceZ - 1.6]} target={[0, 0.4, entranceZ + 3]} color="#ffb66b" intensity={111} angle={0.76} distance={14} />
-    <AimLight position={[-1.25, 3.7, 5.2]} target={[0, 1.2, entranceZ]} color="#ffd6a7" intensity={37} angle={0.6} distance={7} />
+    <AimLight position={[-1.25, 3.7, 5.2]} target={[0, 1.2, entranceZ]} color="#ffd1a0" intensity={45} angle={0.7} distance={8} />
     <TempleDoors unlocking={unlocking} thresholdLight={thresholdLight} onOpened={onDoorOpened} />
   </>;
 }
 
 export function GalleryLight() {
   return <>
-    <color attach="background" args={['#adc8dc']} />
-    <hemisphereLight color="#c2d4e1" groundColor="#98785a" intensity={0.37} />
-    <directionalLight color="#ffe0b8" position={afternoonSun} intensity={0.16} />
+    <color attach="background" args={['#a4bec4']} />
+    <hemisphereLight color="#c5d5dc" groundColor="#a38762" intensity={0.39} />
+    <directionalLight color="#ffe1bb" position={afternoonSun} intensity={0.21} />
   </>;
 }

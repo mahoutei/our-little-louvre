@@ -19,6 +19,16 @@ enum Origin {
   WING
 }
 
+enum AtriumFrameStyle {
+  bronze
+  limestone
+}
+
+model AtriumFrame {
+  slotIndex Int               @id
+  style     AtriumFrameStyle?
+}
+
 model Member {
   id        String    @id @default(cuid())
   authId    String?   @unique

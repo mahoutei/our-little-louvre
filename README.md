@@ -9,7 +9,7 @@ A phone-first, first-person museum for two. Unlock the bronze doors beneath a Do
 - Choose **Enable sound** on the invitation or in the **Visit menu** to hear courtyard air, the brass latch, and quiet gallery ambience. The room quiets as you read the letter.
 - The **Private studio** at `/studio` is where either of you can upload a photograph, edit its label, remove it, rewrite the letter, and change the name shown on your labels.
 - Open a photo during the walkthrough or in **Browse photos** to use **Edit photo** or **Remove photo** directly. Edits appear in the same frame.
-- New photographs hang in the **New Wing** in the middle of the museum. Walk either side of the fountain to see the six Atrium frames. When the Atrium is full, **More photos** opens rooms from the far side of the court. The same collection is under **Browse photos**.
+- Walk either side of the fountain to find six Atrium display positions. Open an empty frame to add a photo to that spot, or use **Atrium frames** in the visit menu to change the frame finish, remove a frame, or put it back. Removing a frame keeps its photo in the collection. **More photos** leads to the additional rooms beyond the court.
 - Photographs live in a private Supabase Storage bucket. The API issues short-lived signed URLs for display after it has checked your session.
 - In Private studio, use **Edit photo** on any original or New Wing photograph to update its title, story, date, description, or image. **Remove** clears an original frame so you can fill it again with **Add photo**. The final letter remains available. Removing a New Wing photograph frees its slot for the next upload.
 

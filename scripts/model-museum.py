@@ -17,6 +17,7 @@ output.mkdir(parents=True, exist_ok=True)
 parts = defaultdict(list)
 materials = {}
 afternoon_sun = (-22, 31, 14)
+column_rows = (-3, -6.45, -11, -14.62, -19)
 
 
 def linear(channel):
@@ -114,13 +115,9 @@ def anchor(name, x, y, z, yaw):
     bpy.context.collection.objects.link(obj)
 
 
-def doric_shaft(x, z, radius):
-    # Twenty shallow channels cut into a gently tapered, stone shaft.
-    segments = 80
+def fluted_shaft(name, x, z, radius, profile, segments):
     rings = []
-    for y, scale, flute in [(0.10,1,0), (0.20,1,0.065), (1.1,0.98,0.065),
-                            (4.54,0.83,0.065), (4.64,0.83,0), (4.69,0.88,0),
-                            (4.75,0.88,0), (4.86,1.12,0), (4.91,1.12,0)]:
+    for y, scale, flute in profile:
         ring = []
         for i in range(segments):
             theta = -2*math.pi*i/segments
@@ -130,8 +127,7 @@ def doric_shaft(x, z, radius):
     for lower, upper in zip(rings,rings[1:]):
         for i in range(segments):
             j = (i+1)%segments
-            face('Doric Shaft', [lower[i],lower[j],upper[j],upper[i]])
-    box('Trim', x, 4.99, z, radius*2.45, 0.17, radius*2.45)
+            face(name, [lower[i], lower[j], upper[j], upper[i]])
 
 
 def courtyard():
@@ -142,27 +138,49 @@ def courtyard():
     middle = (edge+back)/2
     length = edge-back
     box('Pavers', 0,-0.16,6, 93,0.32,62)
+    walk_end, walk_start = 36.95, edge+1.54
+    walk_mid, walk_length = (walk_end+walk_start)/2, walk_end-walk_start
+    face('Processional Stone', [(-3.47,0.006,walk_end),(3.47,0.006,walk_end),
+                               (3.47,0.006,walk_start),(-3.47,0.006,walk_start)])
+    for side in (-1, 1):
+        box('Frieze Stone', side*3.48,0.004,walk_mid,0.065,0.008,walk_length)
+        box('Frieze Stone', side*3.66,0.004,walk_mid,0.13,0.008,walk_length)
     # A shallow sloping apron meets the portico at the top of its low stone plinth.
     box('Limestone', 0,0.035,middle, 2*h+0.38,0.07,length+0.22)
     apron = edge+0.11
     face('Limestone', [(-1.6,0.004,apron+1.40),(1.6,0.004,apron+1.40),
                        (1.6,0.070,apron),(-1.6,0.070,apron)])
     for x in t['columnX']:
-        doric_shaft(x,col,t['columnRadius'])
+        radius = t['columnRadius']
+        fluted_shaft('Doric Shaft', x, col, radius, [(0.10,1,0), (0.20,1,0.065), (1.1,0.98,0.065),
+                     (4.54,0.83,0.065), (4.64,0.83,0), (4.69,0.88,0), (4.75,0.88,0),
+                     (4.86,1.12,0), (4.91,1.12,0)], 80)
+        box('Trim', x,4.99,col,radius*2.45,0.17,radius*2.45)
     for side in (-1,1):
         box('Limestone',side*(h-0.22),2.57,(front+back)/2,0.44,5.04,front-back)
         box('Limestone',side*(h+door)/2,2.57,front-0.21,h-door,5.04,0.42)
         box('Trim',side*(door+0.13),t['doorHeight']/2,front+0.04,0.26,t['doorHeight'],0.22)
+        box('Trim',side*(h-0.36),2.57,front+0.045,0.52,5.02,0.20)
+        box('Trim',side*(h-0.36),4.86,front+0.17,0.67,0.23,0.28)
+        box('Trim',side*(h-0.36),0.19,front+0.14,0.69,0.24,0.30)
     box('Limestone',0,(5.09+t['doorHeight'])/2,front-0.21,door*2,5.09-t['doorHeight'],0.42)
     box('Trim',0,t['doorHeight']+0.15,front+0.07,door*2+0.62,0.30,0.29)
     box('Limestone',0,2.55,back,2*h,5.1,0.42)
-    box('Trim',0,5.29,middle,2*h+0.30,0.48,length)
-    box('Tympanum',0,5.73,middle,2*h+0.21,0.42,length-0.06)
+    box('Trim',0,5.22,middle,2*h+0.3,0.34,length)
+    box('Trim',0,5.42,middle,2*h+0.45,0.11,length+0.10)
+    box('Frieze Stone',0,5.71,middle,2*h+0.21,0.49,length-0.06)
     for i in range(-6,7):
         for groove in (-1,0,1):
             box('Triglyph',i*0.85+groove*0.080,5.73,edge+0.006,0.060,0.34,0.088)
     box('Trim',0,6.02,middle,2*h+0.69,0.19,length+0.29)
+    box('Trim',0,5.91,middle,2*h+0.46,0.08,length+0.17)
     shape('Tympanum',[(-h-0.20,6.11),(h+0.20,6.11),(0,7.63)],middle,length)
+    shape('Frieze Stone',[(-h+0.43,6.26),(h-0.43,6.26),(0,7.51)],edge+0.018,0.052)
+    # The coffer ribs hang from the same portico ceiling over the open approach.
+    for x in (-5.1,-3.15,-1.06,1.06,3.15,5.1):
+        box('Portico Coffer',x,5.008,(front+edge)/2,0.19,0.093,edge-front)
+    for z in (front+0.14,front+0.97,front+1.86,front+2.75,edge-0.15):
+        box('Portico Coffer',0,5.006,z,10.41,0.098,0.18)
     for side in (-1,1):
         x = side*(h+0.44)
         outline = [(0,7.64),(x,6.08),(x,6.24),(0,7.81)]
@@ -192,6 +210,90 @@ def coffered_ceiling(center, half, near, far, height, bays):
         box('Vault',x,height-0.13,(near+far)/2,0.22,0.26,length)
     for i in range(bays+1):
         box('Vault',center,height-0.13,near-length*i/bays,2*half,0.26,0.24)
+
+
+def atrium_column(side, h, z, spring):
+    x = side*(h+0.025)
+    fluted_shaft('Atrium Shaft', x, z, 0.29, [(0.32,1,0), (0.48,0.95,0.055), (1.4,0.96,0.055),
+                  (spring-1.09,0.8,0.055), (spring-1.0,0.8,0), (spring-0.91,0.93,0),
+                  (spring-0.78,1.10,0), (spring-0.70,1.10,0)], 48)
+    for y, height, width, mat in [(0.10,0.20,0.84,'Limestone'), (0.25,0.11,0.73,'Trim'),
+                                  (0.34,0.07,0.64,'Trim'), (spring-0.68,0.09,0.75,'Atrium Frieze'),
+                                  (spring-0.57,0.13,0.84,'Trim')]:
+        box(mat,x,y,z,width,height,width)
+
+
+def atrium_dome(h, near, far, spring, crown):
+    segments = 32
+    mid = (near+far)/2
+    length = (near-far)/2
+    rx, rz = h-0.38, length-0.32
+    apron, shoulder = spring+1.13, spring+2.03
+    step = math.tau/segments
+    # Align the stone apron to all four corners of the rectangular court.
+    corner = math.atan2(length/rz,h/rx)
+    angles = sorted([*(i*step for i in range(segments)), corner, math.pi-corner, math.pi+corner, math.tau-corner])
+    angles.append(math.tau)
+
+    def shell(theta, y, radius=1):
+        return (radius*rx*math.cos(theta), y, mid+radius*rz*math.sin(theta))
+
+    def vault(theta, latitude, underside=0):
+        return shell(theta, shoulder+(crown-shoulder)*math.sin(latitude)-underside, math.cos(latitude))
+
+    def wall_corner(theta):
+        x, _, z = shell(theta, apron)
+        scale = 1/max(abs(x)/h, abs(z-mid)/length)
+        return (x*scale, apron, mid+(z-mid)*scale)
+
+    for a,b in zip(angles, angles[1:]):
+        face('Vault', [shell(a,apron),wall_corner(a),wall_corner(b),shell(b,apron)])
+        # Every drum bay is cut around a circular pane and its bronze bezel.
+        panel = [(0,apron), (0.5,apron), (1,apron), (1,(apron+shoulder)/2),
+                 (1,shoulder), (0.5,shoulder), (0,shoulder), (0,(apron+shoulder)/2)]
+
+        def drum(point):
+            u,y = point
+            x0, _, z0 = shell(a,y)
+            x1, _, z1 = shell(b,y)
+            return (x0+(x1-x0)*u,y,z0+(z1-z0)*u)
+
+        if b-a > step*0.65:
+            bezel = [(0.5+0.32*math.cos((i-3)*math.pi/4), (apron+shoulder)/2+0.32*math.sin((i-3)*math.pi/4)) for i in range(8)]
+            pane = [(0.5+(u-0.5)*0.85,(apron+shoulder)/2+(y-(apron+shoulder)/2)*0.85) for u,y in bezel]
+            for i in range(8):
+                j = (i+1)%8
+                face('Atrium Frieze', [drum(panel[i]),drum(panel[j]),drum(bezel[j]),drum(bezel[i])])
+                face('Canopy Bronze', [drum(bezel[i]),drum(bezel[j]),drum(pane[j]),drum(pane[i])])
+            face('Canopy Glass', [drum(point) for point in pane])
+        else:
+            face('Atrium Frieze', [drum(panel[i]) for i in (0,2,4,6)])
+        for level, breadth, extension in [(apron,0.14,0.024), (apron+0.12,0.07,0.03), (shoulder-0.05,0.10,0.019)]:
+            face('Trim', [shell(a,level-breadth/2,1-extension),shell(b,level-breadth/2,1-extension),
+                          shell(b,level+breadth/2,1-extension),shell(a,level+breadth/2,1-extension)])
+
+    bands = [i*math.pi/16 for i in range(8)] + [math.pi/2]
+    for a,b in zip(angles, angles[1:]):
+        for k,(low,high) in enumerate(zip(bands,bands[1:])):
+            pane = [vault(a,low),vault(b,low),vault(b,high)]
+            if k < len(bands)-2:
+                pane.append(vault(a,high))
+            face('Canopy Glass', pane)
+            # A lowered bronze soffit makes the direction of the curved ribs legible from below.
+            face('Canopy Bronze', [vault(a-0.008,low,0.035),vault(a+0.008,low,0.035),
+                                   vault(a+0.013,high,0.075),vault(a-0.013,high,0.075)][:3 if k == len(bands)-2 else 4])
+        for latitude, thickness in [(0,0.028),(bands[2],0.013),(bands[4],0.012),(bands[6],0.016),(bands[7],0.021)]:
+            face('Canopy Bronze', [vault(a,latitude-thickness,0.072),vault(b,latitude-thickness,0.072),
+                                   vault(b,latitude+thickness,0.072),vault(a,latitude+thickness,0.072)])
+
+    for side in (-1,1):
+        box('Atrium Frieze',side*(h+0.18),(spring+apron)/2,mid,0.37,apron-spring,2*length)
+        box('Atrium Frieze',0,(spring+apron)/2,mid+side*length,2*h,apron-spring,0.29)
+        for y,height,width,mat in [(spring-0.49,0.12,0.33,'Trim'), (spring-0.29,0.27,0.24,'Atrium Frieze'),
+                                   (spring-0.12,0.08,0.47,'Canopy Bronze'), (spring+0.015,0.19,0.53,'Trim'),
+                                   (spring+0.24,0.12,0.26,'Vault')]:
+            box(mat,side*(h-0.015),y,mid,width,height,2*length)
+            box(mat,0,y,mid+side*length,2*h,height,width)
 
 
 def gallery():
@@ -227,7 +329,9 @@ def gallery():
                 box(mat,side*h,y,m,0.19,height,length)
         for z,spec in openings:
             wing_portal(side,h,z,spec,spring)
-        for z in [front,near,(near+far)/2,far,end]:
+        for z in column_rows:
+            atrium_column(side,h,z,spring)
+        for z in (front,end):
             box('Limestone',side*(h-0.055),spring/2,z,0.19,spring,0.45)
             box('Trim',side*(h-0.07),spring-0.14,z,0.29,0.28,0.59)
         box('Warm Plaster',side*(h+alcove)/2,spring/2,end,h-alcove,spring,0.40)
@@ -239,23 +343,14 @@ def gallery():
     coffered_ceiling(0,alcove,end,back,4.18,3)
     coffered_ceiling(0,h,front,near,spring,4)
     coffered_ceiling(0,h,far,end,spring,2)
-    # Tall rectangular clerestories admit sun from all four sides of the atrium.
-    mid,length = (near+far)/2,near-far
-    box('Canopy Glass',0,crown+0.018,mid,2*h+0.05,0.036,length+0.05)
-    for side in (-1,1):
-        box('Canopy Glass',side*h,(spring+crown)/2,mid,0.04,crown-spring,length)
-    for z in (near,far):
-        box('Canopy Glass',0,(spring+crown)/2,z,h*2,crown-spring,0.04)
-    for i in range(7):
-        x = h*(i/3-1)
-        box('Canopy Bronze',x,crown-0.075,mid,0.10,0.15,length)
-        for z in (near,far):
-            box('Canopy Bronze',x,(spring+crown)/2,z,0.105,crown-spring,0.11)
-    for i in range(9):
-        z = near-i*length/8
-        box('Canopy Bronze',0,crown-0.13,z,2*h,0.23,0.13)
-        for side in (-1,1):
-            box('Canopy Bronze',side*h,(spring+crown)/2,z,0.15,crown-spring,0.13)
+    atrium_dome(h,near,far,spring,crown)
+    basin = garden['basin']
+    # Shallow inlays reference the dome and mark the fountain court on the same walking plane.
+    for rx,rz,width in [(4.28,7.18,0.095), (4.47,7.43,0.032), (basin['radius']+0.22,basin['radius']+0.22,0.075)]:
+        for i in range(64):
+            a,b = [math.tau*j/64 for j in (i,i+1)]
+            face('Floor Inlay', [(basin['x']+(rx-d)*math.cos(theta),0.004,basin['z']+(rz-d)*math.sin(theta))
+                                 for theta,d in [(a,0),(a,width),(b,width),(b,0)]])
     for bay,line in enumerate(hall['bayLines'][:-1]):
         for i,(side,offset) in enumerate([(-1,2.28),(1,2.28),(-1,5.62),(1,5.62)]):
             name = f'EXHIBIT_{bay*4+i+1:02}'
@@ -296,13 +391,13 @@ def bake_gallery():
     scene.cycles.samples = 20
     scene.cycles.sample_clamp_indirect = 1.5
     scene.cycles.max_bounces = 5
-    set_world((0.47, 0.56, 0.74), 0.27)
-    # Bake the shadows of the bronze grid into the paving.
+    set_world((0.48, 0.57, 0.73), 0.32)
+    # Bake the shadows of the bronze glazing bars and keep fixture lights off the runtime budget.
     glass = bpy.data.objects['Canopy Glass']
     glass.hide_render = True
     warm, daylight = (1, 0.86, 0.71), (0.88, 0.91, 1)
     lights = [
-        aimed_light('Afternoon sun', 'SUN', afternoon_sun, (0, 0, 0), (1, 0.88, 0.72), 2.0, 0.72),
+        aimed_light('Afternoon sun', 'SUN', afternoon_sun, (0, 0, 0), (1, 0.90, 0.76), 2.45, 0.72),
         aimed_light('Entry ceiling spill', 'AREA', (0, 4.97, 1), (0, 0, 1), daylight, 190, 3.1),
     ]
     for z in (2, -20):
@@ -313,6 +408,14 @@ def bake_gallery():
     lights.append(aimed_light('Finale surround spill', 'AREA', (0, 3.9, finale_z+2.6), (0, 2.25, finale_z), (1, 0.69, 0.44), 113, 1.28))
     lights.append(aimed_light('Alcove lintel spill', 'AREA', (0, 4.7, -20.9), (0, 2.6, -23), warm, 106, 1.42))
     hall = architecture['hall']
+    for side in (-1,1):
+        for z in column_rows:
+            lights.append(aimed_light('Column uplight', 'SPOT', (side*(hall['halfWidth']-0.43),0.16,z),
+                                      (side*(hall['halfWidth']-0.12),2.55,z), (1,0.69,0.37), 34, 0.63))
+        lights.append(aimed_light('Dome cornice bounce', 'AREA', (side*2.7,4.62,-10.2),
+                                  (side*4.8,7.15,-10.2), (0.98,0.80,0.58), 158, 2.1))
+    lights.append(aimed_light('Court skylight spill', 'AREA', (-1.1,7.65,-9.8),
+                              (0,0.1,-11), (0.79,0.89,1), 355, 4.2))
     for wing in hall['wings']:
         side = wing['side']
         center = side * (hall['halfWidth'] + wing['outerX']) / 2
@@ -378,19 +481,24 @@ def export(name, builder):
     material('Trim', 'e5d4b6' if interior else 'd3bd9d', 0.78)
 
     if interior:
-        material('Canopy Glass', 'c8d9df', 0.24, glow=0.15)
-        materials['Canopy Glass'].node_tree.nodes.get('Principled BSDF').inputs['Alpha'].default_value = 0.20
-        material('Canopy Bronze', '71634d', 0.48, 0.36)
-        material('Warm Plaster', 'e1d9c9', 0.90, texture='plaster')
-        material('Limestone Paving', 'c6bcaa', 0.81, texture='stone-paving')
-        material('Vault', 'c5baa6', 0.85)
-        material('Coffer', 'e2d9c7', 0.88)
-        material('Floor Inlay', '988e79', 0.80)
-        material('Alcove Stone', 'cbb497', 0.81)
+        material('Canopy Glass', 'cbdfdb', 0.24, glow=0.27)
+        materials['Canopy Glass'].node_tree.nodes.get('Principled BSDF').inputs['Alpha'].default_value = 0.42
+        material('Canopy Bronze', '927447', 0.43, 0.28, glow=0.035)
+        material('Warm Plaster', 'c5b8a1', 0.84, texture='plaster')
+        material('Limestone Paving', 'bab3a3', 0.48, texture='stone-paving')
+        material('Vault', 'a79d88', 0.78)
+        material('Coffer', 'c7baa4', 0.82)
+        material('Floor Inlay', '635949', 0.45)
+        material('Alcove Stone', 'baa387', 0.76)
+        material('Atrium Shaft', 'c8bda6', 0.72)
+        material('Atrium Frieze', '8e7f68', 0.74)
     else:
         material('Doric Shaft', 'ddd2be', 0.86)
         material('Tympanum', 'c7baa5', 0.86)
         material('Triglyph', 'cfbfa8', 0.83)
+        material('Portico Coffer', 'b7ab96', 0.76)
+        material('Frieze Stone', 'a49883', 0.76)
+        material('Processional Stone', 'bbb4a6', 0.66, texture='processional')
     builder()
     build_meshes(shared_edges=interior)
     if interior:

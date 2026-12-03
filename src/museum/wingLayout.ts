@@ -1,4 +1,4 @@
-import type { Wing, WingAlley } from '../../shared/types';
+import type { Collection, Wing, WingAlley } from '../../shared/types';
 import type { Point, Wall } from './layout';
 import { garden, hall } from './layout';
 
@@ -59,25 +59,25 @@ export function wingFramePosition(room: number, slot: number, featured: boolean)
   };
 }
 
-export function wingVisitLayout(rooms: readonly WingAlley[]) {
+export function wingVisitLayout(rooms: readonly WingAlley[], frameStates?: Collection['atriumFrames']) {
   const gardenPhotos = rooms.find(({ index }) => index === 0)?.exhibits ?? [];
   const overflowRooms = rooms.filter(({ index }) => index > 0);
-  const photos = [
-    ...gardenPhotos.map((exhibit) => {
-      const side = exhibit.slotIndex % 2 === 0 ? -1 : 1;
-      return {
-        exhibit, x: side * (garden.standX + 0.12), y: garden.standHeight,
-        z: garden.standRows[Math.floor(exhibit.slotIndex / 2)], yaw: side * Math.PI / 2,
-        wingRoom: -1, featured: false,
-      };
-    }),
-    ...overflowRooms.flatMap(({ exhibits }, wingRoom) => exhibits.map((exhibit, index) => {
-      const featured = index === 0;
-      const { x, y, z, yaw } = wingFramePosition(wingRoom, exhibit.slotIndex, featured);
-      return { exhibit, ...wingPoint(x, z), y, yaw: yaw - Math.PI / 2, wingRoom, featured };
-    })),
-  ];
-  return { overflowRooms, photos };
+  const atriumFrames = garden.standRows.flatMap((z, row) => [-1, 1].flatMap((side, column) => {
+    const slotIndex = row * 2 + column;
+    const frame = frameStates?.find((frame) => frame.slotIndex === slotIndex);
+    if (frame?.style === null) return [];
+    return [{
+      slotIndex, style: frame?.style ?? 'bronze' as const,
+      exhibit: gardenPhotos.find((photo) => photo.slotIndex === slotIndex && photo.published),
+      x: side * (garden.standX + 0.12), y: garden.standHeight, z, yaw: side * Math.PI / 2,
+    }];
+  }));
+  const photos = overflowRooms.flatMap(({ exhibits }, wingRoom) => exhibits.map((exhibit, index) => {
+    const featured = index === 0;
+    const { x, y, z, yaw } = wingFramePosition(wingRoom, exhibit.slotIndex, featured);
+    return { exhibit, ...wingPoint(x, z), y, yaw: yaw - Math.PI / 2, wingRoom, featured };
+  }));
+  return { atriumFrames, overflowRooms, photos };
 }
 
 // The annex extends right from the hall. Its local -Z points along world +X.

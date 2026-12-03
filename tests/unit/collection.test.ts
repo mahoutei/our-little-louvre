@@ -58,6 +58,19 @@ describe('private collection', () => {
     expect(result.wing.alleys[0].exhibits[0]).toMatchObject({ alleyIndex: 0, slotIndex: 2, origin: 'WING' });
   });
 
+  it('keeps the Atrium slots’ finish and occupancy when reading a collection', () => {
+    const atriumFrames = Array.from({ length: 6 }, (_, slotIndex) => ({
+      slotIndex, style: slotIndex === 1 ? null : slotIndex === 2 ? 'limestone' : 'bronze', occupied: slotIndex === 2,
+    }));
+    expect(parseCollection(collection({ atriumFrames })).atriumFrames).toEqual(atriumFrames);
+  });
+
+  it('accepts six available Atrium frames when overflow rooms use a lower capacity', () => {
+    const atriumFrames = Array.from({ length: 6 }, (_, slotIndex) => ({ slotIndex, style: 'bronze', occupied: false }));
+    const wing = { capacity: 3, alleys: [{ index: 0, remaining: 6, exhibits: [] }], total: 0 };
+    expect(parseCollection(collection({ atriumFrames, wing })).wing.alleys[0].remaining).toBe(6);
+  });
+
   it('rejects a photograph filed under the wrong alley', () => {
     const data = collection();
     (data.wing.alleys[0].exhibits[0] as Record<string, unknown>).alleyIndex = 1;

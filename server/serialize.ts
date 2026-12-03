@@ -1,7 +1,8 @@
 import type { Exhibit as DbExhibit, Letter } from '@prisma/client';
-import { STORAGE_BUCKET } from '../shared/config.js';
-import { groupWingRows } from '../shared/slots.js';
+import { MAX_FRAMES_PER_ALLEY, STORAGE_BUCKET } from '../shared/config.js';
+import { groupWingRows, type OccupiedSlot } from '../shared/slots.js';
 import type {
+  AtriumFrame,
   Collection,
   Exhibit,
   ExhibitBase,
@@ -89,12 +90,24 @@ export async function readLetter(): Promise<LetterView> {
   return letterView(letter);
 }
 
+export function atriumFrameViews(
+  wing: readonly OccupiedSlot[],
+  saved: readonly Pick<AtriumFrame, 'slotIndex' | 'style'>[],
+): AtriumFrame[] {
+  const occupied = new Set(wing.filter(({ alleyIndex }) => alleyIndex === 0).map(({ slotIndex }) => slotIndex));
+  const styles = new Map(saved.map(({ slotIndex, style }) => [slotIndex, style]));
+  return Array.from({ length: MAX_FRAMES_PER_ALLEY }, (_, slotIndex) => {
+    const style = styles.get(slotIndex);
+    return { slotIndex, style: style === undefined ? 'bronze' : style, occupied: occupied.has(slotIndex) };
+  });
+}
+
 export async function buildCollection(
   member: Parameters<typeof memberView>[0],
   includeUnpublished = false,
   knownLetter?: LetterView,
 ): Promise<Collection> {
-  const [originals, wing, letter] = await Promise.all([
+  const [originals, wing, letter, frames] = await Promise.all([
     prisma.exhibit.findMany({
       where: { origin: 'ORIGINAL' },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
@@ -106,6 +119,7 @@ export async function buildCollection(
       include: { author: { select: { name: true } } },
     }),
     knownLetter ? Promise.resolve(knownLetter) : readLetter(),
+    prisma.atriumFrame.findMany(),
   ]);
 
   if (originals.length < 8) {
@@ -120,9 +134,10 @@ export async function buildCollection(
   const originalsWithPhotos = includeUnpublished ? visibleOriginals : visibleOriginals.filter((exhibit) => exhibit.published);
   const urls = await signedUrls([...originalsWithPhotos, ...visibleWing]
     .flatMap((exhibit) => [exhibit.thumbPath, exhibit.imagePath]).filter(isPrivatePhotoPath));
+  const atriumFrames = atriumFrameViews(wing, frames);
   const alleys: WingAlley[] = groupWingRows(wing, env.alleyCapacity).map(({ index, rows, remaining }) => ({
     index,
-    remaining,
+    remaining: index === 0 ? atriumFrames.filter(({ style, occupied }) => style !== null && !occupied).length : remaining,
     exhibits: rows.filter((exhibit) => includeUnpublished || exhibit.published).map((exhibit) => wingView(exhibit, urls)),
   }));
   const total = alleys.reduce((sum, alley) => sum + alley.exhibits.length, 0);
@@ -138,6 +153,7 @@ export async function buildCollection(
       finale: { exhibitId: finale.id, letterTitle: letter.title, letterParagraphs: letter.paragraphs },
     },
     wing: { capacity: env.alleyCapacity, alleys, total },
+    atriumFrames,
   };
 }
 

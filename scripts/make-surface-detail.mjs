@@ -16,7 +16,7 @@ const materials = [
   { document: courtyard, gltf: 'Pavers', name: 'paving', relief: 2.9, finish: 0.73 },
   { document: gallery, gltf: 'Limestone', name: 'limestone', relief: 2.55, finish: 0.81 },
   { document: gallery, gltf: 'Warm Plaster', name: 'plaster', relief: 1.7, finish: 0.87 },
-  { document: gallery, gltf: 'Limestone Paving', name: 'stone-paving', relief: 1.45, finish: 0.79 },
+  { document: gallery, gltf: 'Limestone Paving', name: 'stone-paving', relief: 1.12, finish: 0.49 },
 ];
 
 const byte = (value) => Math.round(255 * Math.max(0, Math.min(1, value)));

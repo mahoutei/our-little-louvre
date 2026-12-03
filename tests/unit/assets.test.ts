@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseManifest } from '../../src/exhibits/manifest';
-import { hall } from '../../src/museum/layout';
+import { garden, hall } from '../../src/museum/layout';
 
 it('ships a limestone Doric temple with a fluted colonnade and pediment within budget', async () => {
   const file = await readFile('public/models/courtyard.glb');
@@ -19,7 +19,7 @@ it('ships a limestone Doric temple with a fluted colonnade and pediment within b
     count + (primitive.getIndices() ?? primitive.getAttribute('POSITION')!).getCount() / 3
   ), 0);
   expect(triangles).toBeLessThan(12000);
-  for (const name of ['Doric Shaft', 'Tympanum', 'Triglyph']) {
+  for (const name of ['Doric Shaft', 'Tympanum', 'Triglyph', 'Portico Coffer', 'Processional Stone']) {
     expect(primitives.some((primitive) => primitive.getMaterial()?.getName() === name), name).toBe(true);
   }
   const stoneNode = model.getRoot().listNodes().find((node) =>
@@ -88,15 +88,31 @@ describe('exported gallery', () => {
       expect(ray.intersectObjects(ceiling).length).toBeGreaterThan(0);
     }
   });
-  it('covers both garden bays with a level glazed roof', () => {
+  it('shelters both garden bays with a raised glazed dome and stone corner transitions', () => {
+    expect(garden.crownHeight).toBeGreaterThan(10.5);
+    const rays = (x: number, z: number) => new Raycaster(new Vector3(x, hall.springHeight - 0.15, z), new Vector3(0, 1, 0));
     const glass = shells.filter(({ name }) => name === 'Canopy Glass');
+    const crown = rays(0, garden.basin.z).intersectObjects(glass)[0]?.point.y;
+    expect(crown).toBeCloseTo(garden.crownHeight, 2);
+    for (const x of [-3.7, 3.7]) {
+      const slope = rays(x, garden.basin.z).intersectObjects(glass)[0]?.point.y;
+      expect(slope).toBeGreaterThan(hall.springHeight + 2);
+      expect(slope).toBeLessThan(garden.crownHeight - 0.9);
+    }
     for (const z of [-3.04, -7.05, -10.98, -11.02, -14.95, -18.96]) {
       for (const x of [-5.28, -4.7, -2.6, 0, 2.6, 4.7, 5.28]) {
-        const ray = new Raycaster(new Vector3(x, hall.springHeight - 0.15, z), new Vector3(0, 1, 0));
-        const sheets = ray.intersectObjects(glass);
-        expect(sheets.length, `${x}, ${z}`).toBeGreaterThan(0);
-        expect(sheets.some(({ point }) => Math.abs(point.y - 10) < 0.005), `${x}, ${z}`).toBe(true);
+        expect(rays(x, z).intersectObjects(shells).length, `${x}, ${z}`).toBeGreaterThan(0);
       }
+    }
+  });
+
+  it('keeps both walking lanes clear beside the atrium colonnade', () => {
+    const columns = shells.filter(({ name }) => name === 'Atrium Shaft');
+    for (const x of [-3.65, 3.65]) {
+      const downLane = new Raycaster(new Vector3(x, 1.6, garden.frontZ), new Vector3(0, 0, -1), 0, garden.frontZ - garden.backZ);
+      expect(downLane.intersectObjects(shells)).toHaveLength(0);
+      const towardColumn = new Raycaster(new Vector3(x, 1.6, garden.basin.z), new Vector3(Math.sign(x), 0, 0));
+      expect(towardColumn.intersectObjects(columns).length).toBeGreaterThan(0);
     }
   });
 
@@ -117,7 +133,7 @@ describe('exported gallery', () => {
       meshes: { name: string; primitives: { attributes: Record<string, number> }[] }[];
     };
     for (const surface of ['Limestone Paving', 'Warm Plaster', 'Limestone', 'Trim', 'Vault',
-      'Coffer', 'Floor Inlay', 'Alcove Stone', 'Canopy Bronze']) {
+      'Coffer', 'Floor Inlay', 'Alcove Stone', 'Canopy Bronze', 'Atrium Shaft', 'Atrium Frieze']) {
       const mesh = content.meshes.find(({ name }) => name === surface);
       expect(mesh?.primitives.length ?? 0, surface).toBeGreaterThan(0);
       for (const primitive of mesh!.primitives) expect(primitive.attributes.TEXCOORD_1, surface).toBeTypeOf('number');

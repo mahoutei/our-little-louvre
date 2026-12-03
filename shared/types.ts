@@ -1,5 +1,12 @@
 export type Role = 'OWNER' | 'PARTNER';
 export type Origin = 'ORIGINAL' | 'WING';
+export type AtriumFrameStyle = 'bronze' | 'limestone';
+
+export type AtriumFrame = {
+  slotIndex: number;
+  style: AtriumFrameStyle | null;
+  occupied: boolean;
+};
 
 export type ExhibitBase = {
   id: string;
@@ -33,7 +40,7 @@ export type Manifest = {
 
 export type WingAlley = {
   index: number;
-  /** Frames still free, including frames whose photograph is hidden. */
+  /** Active frames without a photograph. */
   remaining: number;
   exhibits: WingExhibit[];
 };
@@ -63,6 +70,7 @@ export type Collection = {
   member: MemberView;
   manifest: Manifest;
   wing: Wing;
+  atriumFrames?: AtriumFrame[];
 };
 
 export type ExhibitFields = {
@@ -79,7 +87,9 @@ export type PhotoUpload = {
   height?: number;
 };
 
-export type NewExhibitInput = ExhibitFields & PhotoUpload;
+export type NewExhibitInput = ExhibitFields & PhotoUpload & {
+  atriumSlotIndex?: number;
+};
 
 export type ExhibitPatch = Partial<ExhibitFields> & {
   published?: boolean;

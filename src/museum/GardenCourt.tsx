@@ -226,16 +226,19 @@ function GardenInstances({ name, items, children }: { name: string; items: Place
   return <instancedMesh name={name} ref={instances} args={[undefined, undefined, items.length]}>{children}</instancedMesh>;
 }
 
-const stands = [-1, 1].flatMap((side) => standRows.map((z) => ({ x: side * standX, z, side })));
+const stands = standRows.flatMap((z, row) => [-1, 1].map((side, column) => ({ x: side * standX, z, side, slotIndex: row * 2 + column })));
 const plinths = stands.flatMap(({ x, z }): Placement[] => [
   { at: [x, 0.047, z], scale: [0.46, 0.106, 1.44], color: '#b4ac9b' },
   { at: [x, 0.12, z], scale: [0.41, 0.065, 1.38], color: '#d8d0be' },
   { at: [x, 0.38, z], scale: [0.32, 0.49, 1.20], color: '#c9c1af' },
   { at: [x, 0.64, z], scale: [0.41, 0.062, 1.33], color: '#e0d8c6' },
 ]);
-const mounts = stands.flatMap(({ x, z, side }): Placement[] => [-0.36, 0.36].map((offset) => ({
-  at: [x + side * 0.014, 1.02, z + offset], scale: [0.116, 0.72, 0.054],
-})));
+const mounts = stands.map(({ x, z, side, slotIndex }) => ({
+  slotIndex,
+  posts: [-0.36, 0.36].map((offset): Placement => ({
+    at: [x + side * 0.014, 1.02, z + offset], scale: [0.116, 0.72, 0.054],
+  })),
+}));
 const urns: Placement[] = [-planterX, planterX].flatMap((x) => planterRows.map((z) => ({ at: [x, 0, z], scale: [1, 1, 1] })));
 
 function gardenPlanting() {
@@ -318,15 +321,16 @@ function GardenPlants() {
   </>;
 }
 
-export function GardenCourt({ active }: { active: boolean }) {
+export function GardenCourt({ active, mountedSlots }: { active: boolean; mountedSlots: readonly number[] }) {
+  const installed = useMemo(() => mounts.flatMap(({ slotIndex, posts }) => mountedSlots.includes(slotIndex) ? posts : []), [mountedSlots]);
   return <group name="Garden court props">
     <GardenFountain active={active} />
     <GardenPlants />
     <GardenInstances name="Garden photo plinths" items={plinths}>
       <boxGeometry /><meshStandardMaterial roughness={0.77} />
     </GardenInstances>
-    <GardenInstances name="Bronze photo mounts" items={mounts}>
+    {installed.length > 0 && <GardenInstances name="Bronze photo mounts" items={installed}>
       <boxGeometry /><meshStandardMaterial color="#746652" roughness={0.43} metalness={0.33} />
-    </GardenInstances>
+    </GardenInstances>}
   </group>;
 }
