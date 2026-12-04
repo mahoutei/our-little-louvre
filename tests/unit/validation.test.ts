@@ -24,8 +24,9 @@ describe('safeConfirmationUrl', () => {
   const callback = 'https://museum.example/auth/callback';
   const confirmation = `${authProject}/auth/v1/verify?token=example&type=magiclink&redirect_to=${encodeURIComponent(callback)}`;
 
-  it('keeps the confirmation URL for this project and callback', () => {
-    expect(safeConfirmationUrl(confirmation, authProject, callback)).toBe(confirmation);
+  it.each(['magiclink', 'signup', 'email'])('keeps the %s confirmation URL for this project and callback', (type) => {
+    const url = confirmation.replace('type=magiclink', `type=${type}`);
+    expect(safeConfirmationUrl(url, authProject, callback)).toBe(url);
   });
 
   it.each([

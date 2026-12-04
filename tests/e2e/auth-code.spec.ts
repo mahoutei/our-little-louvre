@@ -116,7 +116,7 @@ test('the fallback waits for confirmation and returns the guest to the studio', 
   await page.getByRole('button', { name: 'Send my sign-in email' }).click();
   await expect(page.getByLabel('Six-digit code')).toBeVisible();
 
-  const confirmation = `${authProject}/auth/v1/verify?token=fixture-token&type=magiclink&redirect_to=${encodeURIComponent(callback)}`;
+  const confirmation = `${authProject}/auth/v1/verify?token=fixture-token&type=email&redirect_to=${encodeURIComponent(callback)}`;
   await page.goto(`${callback}#confirmation_url=${encodeURIComponent(confirmation)}`);
   const proceed = page.getByRole('button', { name: 'Continue with email link' });
   await expect(proceed).toBeVisible();

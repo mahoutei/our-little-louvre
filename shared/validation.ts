@@ -61,7 +61,8 @@ export function safeConfirmationUrl(value: string | null, projectUrl: string | u
     }
     const redirects = target.searchParams.getAll('redirect_to');
     const type = target.searchParams.get('type');
-    if (redirects.length !== 1 || redirects[0] !== callbackUrl || !target.searchParams.get('token') || (type !== 'signup' && type !== 'magiclink')) {
+    const isSignIn = type === 'email' || type === 'signup' || type === 'magiclink';
+    if (redirects.length !== 1 || redirects[0] !== callbackUrl || !target.searchParams.get('token') || !isSignIn) {
       return null;
     }
     return target.href;
