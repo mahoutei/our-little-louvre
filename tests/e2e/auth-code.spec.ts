@@ -79,7 +79,7 @@ test('an invited guest can resend an expired code and open the museum in the sam
   await page.goto(museum);
 
   const email = page.getByLabel('Email address');
-  const send = page.getByRole('button', { name: 'Send my sign-in email' });
+  const send = page.getByRole('button', { name: 'Send my sign-in link' });
   await email.fill('uninvited@example.invalid');
   await send.click();
   await expect(page.getByRole('alert')).toContainText('email address on your invitation');
@@ -88,6 +88,8 @@ test('an invited guest can resend an expired code and open the museum in the sam
   await email.fill(guest.email);
   await send.click();
   const code = page.getByLabel('Six-digit code');
+  await expect(code).toBeHidden();
+  await page.getByText('Use a code instead', { exact: true }).click();
   const open = page.getByRole('button', { name: 'Open the museum' });
   await expect(code).toHaveAttribute('autocomplete', 'one-time-code');
   await code.fill('012');
@@ -109,12 +111,30 @@ test('an invited guest can resend an expired code and open the museum in the sam
   expect(requests).toEqual({ emails: 2, codes: 2, confirmations: 0, exchanges: 0 });
 });
 
-test('the fallback waits for confirmation and returns the guest to the studio', async ({ page }) => {
+test('the default sign-in email opens the museum from its link', async ({ page }) => {
+  const requests = await mockSignIn(page);
+  await page.goto(museum);
+  await page.getByLabel('Email address').fill(guest.email);
+  const send = page.getByRole('button', { name: 'Send my sign-in link' });
+  await expect(send).toBeVisible();
+  await send.click();
+  await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
+  await expect(page.getByText(/open the sign-in link in this browser/i)).toBeVisible();
+  await expect(page.getByLabel('Six-digit code')).toBeHidden();
+
+  const confirmation = `${authProject}/auth/v1/verify?token=fixture-token&type=magiclink&redirect_to=${encodeURIComponent(callback)}`;
+  await page.goto(confirmation);
+  await expect(page).toHaveURL(`${museum}/`);
+  await expect(page.getByRole('button', { name: 'Skip opening' })).toBeVisible();
+  expect(requests).toEqual({ emails: 1, codes: 0, confirmations: 1, exchanges: 1 });
+});
+
+test('the guarded email link waits for confirmation and returns the guest to the studio', async ({ page }) => {
   const requests = await mockSignIn(page);
   await page.goto(`${museum}/studio`);
   await page.getByLabel('Email address').fill(guest.email);
-  await page.getByRole('button', { name: 'Send my sign-in email' }).click();
-  await expect(page.getByLabel('Six-digit code')).toBeVisible();
+  await page.getByRole('button', { name: 'Send my sign-in link' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
 
   const confirmation = `${authProject}/auth/v1/verify?token=fixture-token&type=email&redirect_to=${encodeURIComponent(callback)}`;
   await page.goto(`${callback}#confirmation_url=${encodeURIComponent(confirmation)}`);

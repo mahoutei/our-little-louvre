@@ -4,7 +4,7 @@ A phone-first, first-person museum for two. Unlock the bronze doors beneath a Do
 
 ## A museum for two
 
-- Opening the museum requires a six-digit code sent to `OWNER_EMAIL` or `PARTNER_EMAIL`. Guests enter the code in the same tab. The sign-in link also works in the browser that requested it.
+- Only `OWNER_EMAIL` and `PARTNER_EMAIL` can open the museum. Guests request a sign-in link and open it in the browser that requested it. If the email includes a six-digit code, guests can also enter it under **Use a code instead**.
 - The invitation opens with three short lines. You can pause the opening, skip to the envelope, or browse photos right away. **Take the brass key** begins the courtyard visit.
 - Choose **Enable sound** on the invitation or in the **Visit menu** to hear courtyard air, the brass latch, and quiet gallery ambience. The room quiets as you read the letter.
 - The **Private studio** at `/studio` is where either of you can upload a photograph, edit its label, remove it, rewrite the letter, and change the name shown on your labels.

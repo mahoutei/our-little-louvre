@@ -192,19 +192,10 @@ function InvitationGate({ linkCallback }: { linkCallback: boolean }) {
   const formAlert = formError && <p id="gate-error" className="gate-error" role="alert">{formError}</p>;
   return <GateScene>
     <p className="eyebrow">Private admission</p>
-    <h1 id="gate-heading" ref={heading} tabIndex={-1} className="gate-title">{sentTo ? 'Enter your code' : 'Your invitation'}</h1>
+    <h1 id="gate-heading" ref={heading} tabIndex={-1} className="gate-title">{sentTo ? 'Check your inbox' : 'Your invitation'}</h1>
     {sentTo ? <>
-      <p className="gate-copy">Check <strong>{sentTo}</strong> for the sign-in email, then enter its code here.</p>
-      <form className="gate-form" key="code" onSubmit={submit}>
-        <label htmlFor="gate-code">Six-digit code</label>
-        <input id="gate-code" className="gate-code" name="code" inputMode="numeric" autoComplete="one-time-code"
-          value={code} onChange={(event) => { setCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setError(null); }}
-          placeholder="000000" required readOnly={pending !== null} aria-describedby={formError ? 'gate-error' : undefined} />
-        {formAlert}
-        <button className="button button--gold" type="submit" disabled={pending !== null}>
-          {pending === 'verify' ? 'Checking your code…' : 'Open the museum'}
-        </button>
-      </form>
+      <p className="gate-copy">We sent an email to <strong>{sentTo}</strong>. Open the sign-in link in this browser to enter the museum.</p>
+      {formAlert}
       <div className="gate-actions">
         <button className="button button--outline" disabled={pending !== null || coolingDown} onClick={() => void send(sentTo)}>
           {pending === 'send' ? 'Sending…' : coolingDown ? `Resend in ${cooldown}s` : 'Resend email'}
@@ -213,7 +204,18 @@ function InvitationGate({ linkCallback }: { linkCallback: boolean }) {
           Change email
         </button>
       </div>
-      <p className="gate-note">If your email contains a sign-in link, open it in this browser.</p>
+      <details className="gate-code-option">
+        <summary>Use a code instead</summary>
+        <form className="gate-form" key="code" onSubmit={submit}>
+          <label htmlFor="gate-code">Six-digit code</label>
+          <input id="gate-code" className="gate-code" name="code" inputMode="numeric" autoComplete="one-time-code"
+            value={code} onChange={(event) => { setCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setError(null); }}
+            placeholder="000000" required readOnly={pending !== null} aria-describedby={formError ? 'gate-error' : undefined} />
+          <button className="button button--gold" type="submit" disabled={pending !== null}>
+            {pending === 'verify' ? 'Checking your code…' : 'Open the museum'}
+          </button>
+        </form>
+      </details>
     </> : <>
       <p className="gate-copy">{linkCallback
         ? 'This link may have expired or been opened in a different browser. Request a fresh sign-in email to continue.'
@@ -225,7 +227,7 @@ function InvitationGate({ linkCallback }: { linkCallback: boolean }) {
           placeholder="you@example.com" required readOnly={pending !== null} aria-describedby={formError ? 'gate-error' : undefined} />
         {formAlert}
         <button className="button button--gold" type="submit" disabled={pending !== null}>
-          <Icon name="key" /> {pending === 'send' ? 'Sending your email…' : 'Send my sign-in email'}
+          <Icon name="key" /> {pending === 'send' ? 'Sending your email…' : 'Send my sign-in link'}
         </button>
       </form>
     </>}

@@ -137,6 +137,16 @@
 
 .gate-actions .button { width: 100%; }
 
+.gate-code-option summary {
+  display: list-item;
+  align-content: center;
+  min-height: 44px;
+  margin-top: 0.55rem;
+  color: #5f492f;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
 .gate-error {
   margin-top: 1rem;
   padding: 0.72rem 0.85rem;
