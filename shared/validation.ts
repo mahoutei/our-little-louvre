@@ -51,3 +51,21 @@ export function safeReturnTo(value?: string | null): string {
   }
   return value;
 }
+
+export function safeConfirmationUrl(value: string | null, projectUrl: string | undefined, callbackUrl: string): string | null {
+  if (!value || !projectUrl) return null;
+  try {
+    const target = new URL(value);
+    if (target.origin !== new URL(projectUrl).origin || target.pathname !== '/auth/v1/verify' || target.username || target.password || target.hash) {
+      return null;
+    }
+    const redirects = target.searchParams.getAll('redirect_to');
+    const type = target.searchParams.get('type');
+    if (redirects.length !== 1 || redirects[0] !== callbackUrl || !target.searchParams.get('token') || (type !== 'signup' && type !== 'magiclink')) {
+      return null;
+    }
+    return target.href;
+  } catch {
+    return null;
+  }
+}

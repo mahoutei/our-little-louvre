@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../../src/auth/AuthProvider';
 
-const { onAuthStateChange, signOut } = vi.hoisted(() => ({ onAuthStateChange: vi.fn(), signOut: vi.fn() }));
+const { onAuthStateChange, signOut, verifyOtp } = vi.hoisted(() => ({
+  onAuthStateChange: vi.fn(), signOut: vi.fn(), verifyOtp: vi.fn(),
+}));
 
 vi.mock('../../src/auth/supabase', () => ({
   demoMode: false,
@@ -13,6 +15,7 @@ vi.mock('../../src/auth/supabase', () => ({
       getSession: async () => ({ data: { session: { access_token: 'test-token' } }, error: null }),
       onAuthStateChange,
       signOut,
+      verifyOtp,
     },
   },
 }));
@@ -38,6 +41,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', fetchMe.mockReset().mockImplementation(async () => Response.json({ member })));
   onAuthStateChange.mockReset().mockReturnValue({ data: { subscription: { unsubscribe() {} } } });
   signOut.mockReset().mockResolvedValue({ error: null });
+  verifyOtp.mockReset().mockResolvedValue({ error: null });
 
   root = createRoot(container as unknown as Element);
   await act(async () => root.render(createElement(AuthProvider, { children: createElement(ReadAuth) })));
@@ -47,6 +51,18 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it('verifies the email code for the address used to request it', async () => {
+  await auth.verifyCode(' Owner@Example.com ', '012345');
+
+  expect(verifyOtp).toHaveBeenCalledWith({ email: 'owner@example.com', token: '012345', type: 'email' });
+});
+
+it('explains how to recover when the email code expires', async () => {
+  verifyOtp.mockResolvedValueOnce({ error: { code: 'otp_expired' } });
+
+  await expect(auth.verifyCode('owner@example.com', '012345')).rejects.toThrow(/request a new code/i);
 });
 
 it.each([401, 403])('closes an open museum when the background check returns %d', async (status) => {

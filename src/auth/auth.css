@@ -80,7 +80,7 @@
   line-height: 1.65;
 }
 
-.gate-copy strong { color: #3d291d; }
+.gate-copy strong { color: #3d291d; overflow-wrap: anywhere; }
 
 .gate-copy--small {
   margin-top: 0.9rem;
@@ -115,6 +115,11 @@
 }
 
 .gate-form input::placeholder { color: #9b8167; }
+
+.gate-form .gate-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.28em;
+}
 
 .gate-form input:focus {
   outline: 2px solid #a7783d;

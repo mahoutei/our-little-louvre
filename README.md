@@ -4,7 +4,7 @@ A phone-first, first-person museum for two. Unlock the bronze doors beneath a Do
 
 ## A museum for two
 
-- Opening the museum requires a magic link sent to one of two addresses: `OWNER_EMAIL` and `PARTNER_EMAIL`. There are no public accounts and no strangers.
+- Opening the museum requires a six-digit code sent to `OWNER_EMAIL` or `PARTNER_EMAIL`. Guests enter the code in the same tab. The sign-in link also works in the browser that requested it.
 - The invitation opens with three short lines. You can pause the opening, skip to the envelope, or browse photos right away. **Take the brass key** begins the courtyard visit.
 - Choose **Enable sound** on the invitation or in the **Visit menu** to hear courtyard air, the brass latch, and quiet gallery ambience. The room quiets as you read the letter.
 - The **Private studio** at `/studio` is where either of you can upload a photograph, edit its label, remove it, rewrite the letter, and change the name shown on your labels.
@@ -128,7 +128,7 @@ npm.cmd run build
 npm.cmd run test:e2e
 ```
 
-`npm run test:e2e` builds a demo copy in `dist-demo/`. The browser suite uses the static collection and bypasses sign-in. The production build goes to `dist/`. The suite uses Microsoft Edge on Windows. On other platforms, install Chromium with `npx playwright install chromium`. The 3D walkthrough test renders with software WebGL and can take about a minute.
+`npm run test:e2e` builds a demo copy in `dist-demo/` for the walkthrough tests. The private gallery and sign-in tests use local fixtures for guest and email responses. The production build goes to `dist/`. The suite uses Microsoft Edge on Windows. On other platforms, install Chromium with `npx playwright install chromium`. The 3D walkthrough test renders with software WebGL and can take about a minute.
 
 To preview the demo locally, run `npm.cmd run build:e2e` followed by `npm.cmd run preview -- --mode demo`.
 
@@ -147,14 +147,28 @@ The repository includes `vercel.json` and a serverless Hono entry point at `api/
    npm.cmd run db:seed
    ```
 
-3. Configure custom SMTP for production magic links. Supabase's default sender is limited to project team addresses. In each Supabase project's **Authentication → URL Configuration**, set **Site URL** to the appropriate origin and add the exact `/auth/callback` URL for the host you will test. [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+3. Configure custom SMTP for sign-in emails. Supabase's default sender is limited to project team addresses. In each Supabase project's **Authentication → URL Configuration**, set **Site URL** to the appropriate origin and add the exact `/auth/callback` URL for the host you will test. [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+
+   In **Authentication → Email Templates**, update **Magic link or OTP** and **Confirm sign up**. Supabase can use the confirmation email on a guest's first visit. Use the subject `Your sign-in code for Our Little Louvre` and include both the code and the fallback link. [Supabase email sign-in](https://supabase.com/docs/guides/auth/auth-email-passwordless)
+
+   ```html
+   <h2>Your invitation to Our Little Louvre</h2>
+   <p>Enter this one-time code in the museum tab you already have open.</p>
+   <p><strong>{{ .Token }}</strong></p>
+   <p>You can also <a href="{{ .SiteURL }}/auth/callback#confirmation_url={{ urlquery .ConfirmationURL }}">open the link</a> in the browser that requested the email, then select Continue.</p>
+   ```
+
+   Keep the confirmation step so an email scanner cannot spend the code by opening the link. Disable link tracking in your sending provider. [Supabase email prefetching](https://supabase.com/docs/guides/auth/auth-email-templates#email-prefetching)
+
 4. Verify a Vercel Preview of the release branch with placeholder content before merging into the production branch or promoting the deployment.
 
    - Open `/` and `/studio` in a signed-out window. Confirm they show sign-in, that `/api/me`, `/api/collection`, and `/api/studio` return `401`, and that an unsigned storage object URL denies access.
-   - With the two staging accounts, check the magic-link callback, the second guest's sign-in, and the pause cover. Confirm paused collection and studio requests return `423` while the owner retains access.
+   - With both staging accounts, receive a real email and enter its six-digit code in the requesting tab. Test resend, expired-code recovery, and the fallback link. If staging also rehearses the pause cover, confirm paused partner requests to collection and studio return `423` while the owner retains access. Confirm `PARTNER_PAUSED=0` for launch and that both guests can make sample edits.
    - In the studio, upload a placeholder photo, open it from the New Wing and photo index, hide it, then delete it. Save a placeholder letter and open it from both routes. On the intended iPhone, complete a walkthrough in portrait and landscape and check responsiveness with the New Wing populated.
 
-5. Promote after the preview checks pass. Recheck the production domain, callback, and signed-out access before adding personal material. After both guests have signed in once, turn off **Allow new users to sign up** in Supabase. Keep the previous verified production deployment available for rollback when there is one. [Vercel promotion and rollback](https://vercel.com/docs/deployments/promote-preview-to-production)
+   - Rehearse recovery with sample content. Save a database backup and a separate copy of the private Storage objects, including thumbnails. Restore both into an isolated test environment and confirm the photos, captions, frame placements and letter load there. Supabase database backups contain Storage metadata. Copy the image files separately. [Supabase database backups](https://supabase.com/docs/guides/platform/backups)
+
+5. Promote after the preview checks pass. Recheck email codes for both guests, the fallback callback, and signed-out access on the final domain before adding personal material. After both guests have signed in once, turn off **Allow new users to sign up** in Supabase. Keep the previous verified production deployment available for rollback when there is one. [Vercel promotion and rollback](https://vercel.com/docs/deployments/promote-preview-to-production)
 
 ## Exhibits and models
 

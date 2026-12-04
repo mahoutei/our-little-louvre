@@ -16,6 +16,7 @@ type AuthContextValue = {
   pauseMessage: string | null;
   accessError: string | null;
   signIn: (email: string) => Promise<'sent' | 'not-allowed'>;
+  verifyCode: (email: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
   token: () => Promise<string | null>;
   refreshMember: () => Promise<MemberView | null>;
@@ -152,14 +153,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!allowed.allowed) return 'not-allowed';
 
     const returnTo = safeReturnTo(`${window.location.pathname}${window.location.search}`);
-    if (returnTo !== '/auth/callback') localStorage.setItem(RETURN_TO_KEY, returnTo);
+    if (window.location.pathname !== '/auth/callback') localStorage.setItem(RETURN_TO_KEY, returnTo);
 
     const { error } = await supabase.auth.signInWithOtp({
       email: normalized,
       options: { emailRedirectTo: `${window.location.origin}/auth/callback`, shouldCreateUser: true },
     });
-    if (error) throw new Error(error.message);
+    if (error?.status === 429) throw new Error('Too many requests. Wait a minute and try again.');
+    if (error) throw new Error('We couldn’t send the sign-in email. Try again in a moment.');
     return 'sent';
+  }, []);
+
+  const verifyCode = useCallback(async (email: string, code: string) => {
+    if (!supabase) throw new Error('The private entrance is not configured yet.');
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code, type: 'email' });
+    if (error?.code === 'otp_expired') throw new Error('Check the code in your latest email or request a new code.');
+    if (error?.status === 429) throw new Error('Too many attempts. Wait a minute and try again.');
+    if (error) throw new Error('We couldn’t check your code. Try again in a moment.');
   }, []);
 
   const signOut = useCallback(async () => {
@@ -188,11 +198,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     pauseMessage,
     accessError,
     signIn,
+    verifyCode,
     signOut,
     token,
     refreshMember,
     updateMember,
-  }), [accessError, configured, loading, member, pauseMessage, refreshMember, session, signIn, signOut, token, updateMember]);
+  }), [accessError, configured, loading, member, pauseMessage, refreshMember, session, signIn, signOut, token, updateMember, verifyCode]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

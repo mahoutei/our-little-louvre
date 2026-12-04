@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { safeReturnTo } from '../../shared/validation';
+import { safeConfirmationUrl, safeReturnTo } from '../../shared/validation';
 import { Icon } from '../Icons';
 import { useAuth } from './AuthProvider';
-import { RETURN_TO_KEY, supabaseConfigured } from './supabase';
+import { RETURN_TO_KEY, supabaseConfigured, supabaseUrl } from './supabase';
 import './auth.css';
 
 function GateScene({ children, quiet = false }: { children: ReactNode; quiet?: boolean }) {
@@ -75,120 +75,159 @@ function SetupGate({ live }: { live: boolean }) {
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const auth = useAuth();
-  const [step, setStep] = useState<'email' | 'sent'>('email');
-  const [email, setEmail] = useState('');
-  const [sentTo, setSentTo] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(0);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const emailInput = useRef<HTMLInputElement>(null);
+  const linkCallback = window.location.pathname === '/auth/callback';
+  const confirmation = linkCallback ? safeConfirmationUrl(
+    new URLSearchParams(window.location.hash.slice(1)).get('confirmation_url'),
+    supabaseUrl,
+    `${window.location.origin}/auth/callback`,
+  ) : null;
 
   useEffect(() => {
-    const search = new URLSearchParams(window.location.search);
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const description = search.get('error_description') ?? hash.get('error_description');
-    if (!description) return;
-    setError(description.replace(/\+/g, ' '));
-    window.history.replaceState(null, '', window.location.pathname);
-  }, []);
-
-  useEffect(() => {
-    if (!auth.member || auth.pauseMessage || window.location.pathname !== '/auth/callback') return;
-    const returnTo = safeReturnTo(localStorage.getItem(RETURN_TO_KEY));
-    localStorage.removeItem(RETURN_TO_KEY);
-    window.location.replace(returnTo);
-  }, [auth.member, auth.pauseMessage]);
-
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = window.setInterval(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
-    return () => window.clearInterval(timer);
-  }, [cooldown]);
-
-  useEffect(() => {
-    if (!auth.loading && !auth.member) heading.current?.focus({ preventScroll: true });
-  }, [auth.loading, auth.member, step]);
-
-  useEffect(() => {
-    if (!auth.loading && !auth.member && step === 'email') emailInput.current?.focus({ preventScroll: true });
-  }, [auth.loading, auth.member, step]);
-
-  async function send(target: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await auth.signIn(target);
-      if (result === 'not-allowed') {
-        setError('That address is not on the guest list. This museum is kept for two people.');
-        setStep('email');
-        return;
-      }
-      setSentTo(target);
-      setStep('sent');
-      setCooldown(30);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The key could not be sent.');
-    } finally {
-      setBusy(false);
+    if (!linkCallback || auth.loading) return;
+    if (auth.member && !auth.pauseMessage) {
+      const returnTo = safeReturnTo(localStorage.getItem(RETURN_TO_KEY));
+      localStorage.removeItem(RETURN_TO_KEY);
+      window.location.replace(returnTo);
+    } else if (!confirmation && !auth.session && (window.location.search || window.location.hash)) {
+      window.history.replaceState(null, '', window.location.pathname);
     }
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!busy && cooldown === 0) void send(email);
-  }
+  }, [auth.loading, auth.member, auth.pauseMessage, auth.session, confirmation, linkCallback]);
 
   if (auth.demo) return <>{children}</>;
   if (auth.pauseMessage) return <PauseGate message={auth.pauseMessage} />;
-  if (auth.member) return <>{children}</>;
-  if (auth.loading) return <LoadingGate />;
+  if (auth.member) return linkCallback ? <LoadingGate /> : <>{children}</>;
+  if (auth.loading || (auth.session && !auth.accessError)) return <LoadingGate />;
   if (!supabaseConfigured) return <SetupGate live={false} />;
   if (!auth.configured) return <SetupGate live />;
 
   if (auth.session && auth.accessError) {
     return <GateScene>
-      <p className="eyebrow">Members only</p>
-      <h1 id="gate-heading" ref={heading} tabIndex={-1} className="gate-title">This museum is kept for two people</h1>
+      <h1 id="gate-heading" className="gate-title">We couldn’t open the museum</h1>
       <p className="gate-copy" role="alert">{auth.accessError}</p>
       <div className="gate-actions">
-        <button className="button button--gold" onClick={() => void auth.refreshMember()}><Icon name="key" /> Try my key again</button>
+        <button className="button button--gold" onClick={() => void auth.refreshMember()}>Try again</button>
         <button className="button button--outline" onClick={() => void auth.signOut()}>Sign out</button>
       </div>
     </GateScene>;
   }
 
-  if (step === 'sent') {
-    return <GateScene>
-      <p className="eyebrow">A key is on its way</p>
-      <h1 id="gate-heading" ref={heading} tabIndex={-1} className="gate-title">Check your inbox</h1>
-      <p className="gate-copy">We sent a private key to <strong>{sentTo}</strong>. Open the email and follow the link in this browser.</p>
-      <div className="gate-actions">
-        <button className="button button--gold" disabled={busy || cooldown > 0} onClick={() => void send(sentTo)}>
-          <Icon name="letter" /> {cooldown > 0 ? `Send another in ${cooldown}s` : 'Send another key'}
-        </button>
-        <button className="button button--outline" onClick={() => { setStep('email'); setError(null); setSentTo(''); }}>
-          Use a different address
-        </button>
-      </div>
-      {error && <p className="gate-error" role="alert">{error}</p>}
-      <p className="gate-note">The key can only open the museum in the browser where it was requested.</p>
-    </GateScene>;
+  if (confirmation) return <GateScene>
+    <p className="eyebrow">Private admission</p>
+    <h1 id="gate-heading" className="gate-title">Confirm your visit</h1>
+    <p className="gate-copy">Continue in the browser where you requested this email.</p>
+    <div className="gate-actions">
+      <button className="button button--gold" onClick={() => window.location.replace(confirmation)}>Continue with email link</button>
+      <a className="button button--outline" href="/">Enter a code instead</a>
+    </div>
+  </GateScene>;
+
+  return <InvitationGate linkCallback={linkCallback} />;
+}
+
+function InvitationGate({ linkCallback }: { linkCallback: boolean }) {
+  const auth = useAuth();
+  const [email, setEmail] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const [code, setCode] = useState('');
+  const [pending, setPending] = useState<'send' | 'verify' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const resendAt = useRef(0);
+  const coolingDown = cooldown > 0;
+
+  useEffect(() => {
+    if (!coolingDown) return;
+    const timer = window.setInterval(() => setCooldown(Math.max(0, Math.ceil((resendAt.current - Date.now()) / 1000))), 1000);
+    return () => window.clearInterval(timer);
+  }, [coolingDown]);
+
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [sentTo]);
+
+  async function send(target: string) {
+    setPending('send');
+    setError(null);
+    try {
+      const address = target.trim().toLowerCase();
+      const result = await auth.signIn(address);
+      if (result === 'not-allowed') {
+        setSentTo('');
+        setError('Use the email address on your invitation.');
+        return;
+      }
+      setSentTo(address);
+      setCode('');
+      resendAt.current = Date.now() + 60_000;
+      setCooldown(60);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'We couldn’t send the sign-in email.');
+    } finally {
+      setPending(null);
+    }
   }
 
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (pending) return;
+    if (!sentTo) {
+      await send(email);
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      setError('Enter all six digits from your email.');
+      return;
+    }
+    setPending('verify');
+    setError(null);
+    try {
+      await auth.verifyCode(sentTo, code);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'We couldn’t check your code.');
+    } finally {
+      setPending(null);
+    }
+  }
+
+  const formError = error ?? auth.accessError;
+  const formAlert = formError && <p id="gate-error" className="gate-error" role="alert">{formError}</p>;
   return <GateScene>
-    <p className="eyebrow">Private collection</p>
-    <h1 id="gate-heading" ref={heading} tabIndex={-1} className="gate-title">A museum for two</h1>
-    <p className="gate-copy">Enter the email on the guest list and we’ll send you a key. There are only two keys, one for each of us.</p>
-    <form className="gate-form" onSubmit={submit}>
-      <label htmlFor="gate-email">Email address</label>
-      <input id="gate-email" ref={emailInput} type="email" name="email" autoComplete="email" inputMode="email"
-        value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required />
-      <button className="button button--gold" type="submit" disabled={busy}>
-        <Icon name="key" /> {busy ? 'Sending your key…' : 'Send my key'}
-      </button>
-    </form>
-    {(error || auth.accessError) && <p className="gate-error" role="alert">{error ?? auth.accessError}</p>}
-    <p className="gate-note">No password, no guestbook, no strangers. Just us.</p>
+    <p className="eyebrow">Private admission</p>
+    <h1 id="gate-heading" ref={heading} tabIndex={-1} className="gate-title">{sentTo ? 'Enter your code' : 'Your invitation'}</h1>
+    {sentTo ? <>
+      <p className="gate-copy">Check <strong>{sentTo}</strong> for the sign-in email, then enter its code here.</p>
+      <form className="gate-form" key="code" onSubmit={submit}>
+        <label htmlFor="gate-code">Six-digit code</label>
+        <input id="gate-code" className="gate-code" name="code" inputMode="numeric" autoComplete="one-time-code"
+          value={code} onChange={(event) => { setCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setError(null); }}
+          placeholder="000000" required readOnly={pending !== null} aria-describedby={formError ? 'gate-error' : undefined} />
+        {formAlert}
+        <button className="button button--gold" type="submit" disabled={pending !== null}>
+          {pending === 'verify' ? 'Checking your code…' : 'Open the museum'}
+        </button>
+      </form>
+      <div className="gate-actions">
+        <button className="button button--outline" disabled={pending !== null || coolingDown} onClick={() => void send(sentTo)}>
+          {pending === 'send' ? 'Sending…' : coolingDown ? `Resend in ${cooldown}s` : 'Resend email'}
+        </button>
+        <button className="button button--outline" disabled={pending !== null} onClick={() => { setSentTo(''); setCode(''); setError(null); }}>
+          Change email
+        </button>
+      </div>
+      <p className="gate-note">If your email contains a sign-in link, open it in this browser.</p>
+    </> : <>
+      <p className="gate-copy">{linkCallback
+        ? 'This link may have expired or been opened in a different browser. Request a fresh sign-in email to continue.'
+        : 'A private visit, just for us. Enter the email address on your invitation.'}</p>
+      <form className="gate-form" key="email" onSubmit={submit}>
+        <label htmlFor="gate-email">Email address</label>
+        <input id="gate-email" type="email" name="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
+          value={email} onChange={(event) => { setEmail(event.target.value); setError(null); }}
+          placeholder="you@example.com" required readOnly={pending !== null} aria-describedby={formError ? 'gate-error' : undefined} />
+        {formAlert}
+        <button className="button button--gold" type="submit" disabled={pending !== null}>
+          <Icon name="key" /> {pending === 'send' ? 'Sending your email…' : 'Send my sign-in email'}
+        </button>
+      </form>
+    </>}
   </GateScene>;
 }
