@@ -31,8 +31,7 @@ test('a failed audio load is retryable while the silent invitation is usable', a
   await page.getByRole('button', { name: 'Enable sound', exact: true }).click({ timeout: 5000 });
   const retry = page.getByRole('button', { name: 'Retry sound', exact: true });
   await expect(retry).toBeVisible();
-  await page.getByRole('button', { name: 'Skip opening' }).click();
-  await expect(page.getByRole('button', { name: 'Take the brass key' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Skip opening' })).toBeVisible();
   await page.unroute(assets);
   await retry.click();
   await expect(page.getByRole('button', { name: 'Turn sound off', exact: true })).toBeVisible();

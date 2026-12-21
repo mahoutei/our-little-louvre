@@ -6,7 +6,6 @@ import './entry.css';
 
 const OPENING_BEATS = [
   'When the last visitor left, I kept a key for you.',
-  'I hung a few of my favorite photographs of us inside.',
   'I left something for you in the last room.',
 ];
 const BEAT_DURATION = 4000;
@@ -15,7 +14,7 @@ const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse, soundControl }: {
   focusRegion: RefObject<HTMLElement | null>;
   animateEntrance: boolean;
-  onStart: () => void;
+  onStart: (cinematic: boolean) => void;
   onBrowse: () => void;
   soundControl: ReactNode;
 }) {
@@ -27,6 +26,8 @@ export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse, sound
   const keyButton = useRef<HTMLButtonElement>(null);
   const focusKey = useRef(false);
   const revealed = beat === OPENING_BEATS.length;
+
+  const showKey = beat >= OPENING_BEATS.length - 1;
 
   const moveToBeat = useCallback((next: number, fromButton = false) => {
     if (next === OPENING_BEATS.length) {
@@ -67,7 +68,9 @@ export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse, sound
         startedAt = performance.now();
         timer = window.setTimeout(() => {
           stop();
-          if (!document.hidden) moveToBeat(beat + 1);
+          if (document.hidden) return;
+          if (beat === OPENING_BEATS.length - 1) onStart(true);
+          else moveToBeat(beat + 1);
         }, remaining.current);
       }
     }
@@ -78,7 +81,7 @@ export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse, sound
       stop();
       document.removeEventListener('visibilitychange', syncVisibility);
     };
-  }, [beat, moveToBeat, paused, reducedMotion, revealed]);
+  }, [beat, moveToBeat, onStart, paused, reducedMotion, revealed]);
 
   useMuseumMotion(focusRegion, () => {
     if (animateEntrance) gsap.from('.entry-background', { opacity: 0.62, duration: 0.65, ease: 'power2.out', clearProps: 'opacity' });
@@ -86,11 +89,12 @@ export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse, sound
 
   useMuseumMotion(focusRegion, () => {
     if (!animateEntrance) return;
-    if (revealed) {
+    if (showKey) {
       gsap.timeline({ defaults: { duration: 0.48, ease: 'power2.out' } })
         .from('.entry-key-light', { opacity: 0, clearProps: 'opacity' }, 0)
         .from('.entry-key-object', { y: 10, opacity: 0.28, clearProps: 'transform,opacity' }, 0);
-    } else {
+    }
+    if (!revealed) {
       gsap.from('.entry-beat', { opacity: 0.14, duration: 0.38, ease: 'power2.out', clearProps: 'opacity' });
     }
   }, [beat]);
@@ -105,15 +109,15 @@ export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse, sound
       <div className="entry-story" aria-live="polite" aria-atomic="true">
         {revealed ? <p className="entry-sr-only">The brass key is ready.</p> : <p className="entry-beat" key={beat}>{OPENING_BEATS[beat]}</p>}
       </div>
-      <div className={`entry-envelope${revealed ? ' entry-envelope--open' : ''}`} aria-hidden="true">
+      <div className={`entry-envelope${showKey ? ' entry-envelope--open' : ''}`} aria-hidden="true">
         <span className="envelope-sheet">
           <span className="envelope-flap" />
-          {revealed
+          {showKey
             ? <><span className="entry-key-light" /><span className="entry-key-object"><Icon name="key" size={76} /></span></>
             : <span className="envelope-seal"><img src="/temple.svg" alt="" width="26" height="26" /></span>}
         </span>
       </div>
-      {revealed && <button className="button button--gold entry-key" ref={keyButton} onClick={onStart}>
+      {revealed && <button className="button button--gold entry-key" ref={keyButton} onClick={() => onStart(false)}>
         Take the brass key <Icon name="arrow" size={17} />
       </button>}
     </div>
@@ -122,7 +126,7 @@ export function Welcome({ focusRegion, animateEntrance, onStart, onBrowse, sound
         {reducedMotion
           ? <button className="masthead-link" onClick={() => moveToBeat(beat + 1, true)}>Continue</button>
           : <button className="masthead-link" onClick={() => setPaused((value) => !value)}>{paused ? 'Resume' : 'Pause'}</button>}
-        <button className="masthead-link" onClick={() => moveToBeat(OPENING_BEATS.length, true)}>Skip opening</button>
+        <button className="masthead-link" onClick={() => onStart(false)}>Skip opening</button>
       </div>}
       <div className="entry-options">
         {soundControl}

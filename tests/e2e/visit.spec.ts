@@ -2,9 +2,8 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { observeWalkthrough, walkTo } from './walkthrough';
 
-async function takeBrassKey(page: Page) {
+async function skipToDoor(page: Page) {
   await page.getByRole('button', { name: 'Skip opening' }).click();
-  await page.getByRole('button', { name: 'Take the brass key' }).click();
 }
 
 test('the photo-only visit supports the keyboard, focus return, and the letter', async ({ page }) => {
@@ -50,7 +49,7 @@ test('if WebGL is unavailable, the photo-only visit still opens the letter', asy
     } });
   });
   await page.goto('/');
-  await takeBrassKey(page);
+  await skipToDoor(page);
   await expect(page.getByRole('heading', { name: 'The walkthrough is unavailable' })).toBeVisible();
   await page.getByRole('main').getByRole('button', { name: 'Browse photos' }).click();
   await page.getByRole('button', { name: 'Read the letter' }).click();
@@ -60,8 +59,7 @@ test('if WebGL is unavailable, the photo-only visit still opens the letter', asy
 test('a missing gallery model leaves the collection available', async ({ page }) => {
   await page.route('**/models/gallery.glb', (route) => route.fulfill({ status: 404, body: 'Missing model' }));
   await page.goto('/');
-  await takeBrassKey(page);
-  await page.getByRole('button', { name: 'Approach the temple doors' }).click();
+  await skipToDoor(page);
   await page.getByRole('button', { name: 'Use brass key' }).click();
   await expect(page.getByRole('heading', { name: 'The walkthrough is unavailable' })).toBeVisible();
   await page.getByRole('main').getByRole('button', { name: 'Browse photos' }).click();
@@ -71,12 +69,12 @@ test('a missing gallery model leaves the collection available', async ({ page })
 test('a failed courtyard load can be retried without reopening the invitation', async ({ page }) => {
   await page.route('**/models/courtyard.glb', (route) => route.fulfill({ status: 503, body: 'Temporarily unavailable' }));
   await page.goto('/');
-  await takeBrassKey(page);
+  await skipToDoor(page);
   await expect(page.getByRole('heading', { name: 'The walkthrough is unavailable' })).toBeVisible();
   await page.unroute('**/models/courtyard.glb');
   await page.getByRole('button', { name: 'Retry walkthrough' }).click();
   await expect(page.getByRole('heading', { name: 'The Courtyard' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Approach the temple doors' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Use brass key' })).toBeVisible();
 });
 
 test('the rendered gallery is walkable and the finale opens in place', async ({ page }) => {
@@ -127,17 +125,18 @@ test('the rendered gallery is walkable and the finale opens in place', async ({ 
   await page.getByRole('button', { name: 'Enable sound' }).click();
   await expect(page.getByRole('button', { name: 'Turn sound off' })).toBeVisible();
   expect((await audio()).loops).toBe(0);
-  await takeBrassKey(page);
-  const goToDoor = page.getByRole('button', { name: 'Approach the temple doors' });
-  await expect(goToDoor).toBeVisible();
+  await skipToDoor(page);
+  await expect(page.getByRole('button', { name: 'Use brass key' })).toBeVisible();
   await expect.poll(async () => (await audio()).loops).toBe(2);
   const beforeBackground = await audio();
   await setHidden(true);
   await expect.poll(async () => (await audio()).suspends).toBeGreaterThan(beforeBackground.suspends);
   await setHidden(false);
   await expect.poll(async () => (await audio()).resumes).toBeGreaterThan(beforeBackground.resumes);
-  await expect(page.getByRole('button', { name: 'Use brass key' })).toHaveCount(0);
-  await goToDoor.click();
+  await page.keyboard.down('s');
+  await expect(page.getByRole('button', { name: 'Approach the temple doors' })).toBeVisible();
+  await page.keyboard.up('s');
+  await page.getByRole('button', { name: 'Approach the temple doors' }).click();
   await expect(page.getByRole('button', { name: 'Use brass key' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'The Courtyard' })).toBeVisible();
   await page.keyboard.press('e');
@@ -187,7 +186,7 @@ test.describe('phone controls', () => {
   test('two thumbs can move and look, and lifting both stops the view', async ({ page, context }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    await takeBrassKey(page);
+    await skipToDoor(page);
     const joystick = page.getByTestId('joystick');
     await expect(joystick).toBeVisible();
     await expect(page.locator('.room-reveal')).toHaveCSS('opacity', '0');
@@ -209,7 +208,6 @@ test.describe('phone controls', () => {
     const released = await page.screenshot({ clip });
     await page.waitForTimeout(400);
     expect((await page.screenshot({ clip })).equals(released)).toBe(true);
-    await page.getByRole('button', { name: 'Approach the temple doors' }).tap();
     await page.getByRole('button', { name: 'Use brass key' }).tap();
     await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible();
   });

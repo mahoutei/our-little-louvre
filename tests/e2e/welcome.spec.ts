@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { observeWalkthrough } from './walkthrough';
 
 const beats = [
   'When the last visitor left, I kept a key for you.',
-  'I hung a few of my favorite photographs of us inside.',
   'I left something for you in the last room.',
 ];
 const CLOCK_STEP = 20;
@@ -31,22 +31,25 @@ async function setHidden(page: Page, hidden: boolean) {
   }, hidden);
 }
 
-test('the opening plays three four-second beats and reveals a keyboard-accessible key', async ({ page }) => {
-  await openWithClock(page);
-  const story = page.locator('main [aria-live="polite"]');
-  const key = page.getByRole('button', { name: 'Take the brass key' });
-  const skip = page.getByRole('button', { name: 'Skip opening' });
-  await expect(page.getByRole('banner')).toHaveCount(0);
-  await expect(skip).toBeVisible();
-  await skip.focus();
-  for (const beat of beats) {
-    await expect(story).toHaveText(beat);
-    await expect(key).toHaveCount(0);
-    await page.clock.runFor(4000 - CLOCK_STEP - 1);
-    await expect(story).toHaveText(beat);
-    await page.clock.runFor(CLOCK_STEP + 1);
-  }
-  await expect(key).toBeFocused();
+test('the invitation carries the player through the courtyard and hands over at the locked door', async ({ page }) => {
+  await observeWalkthrough(page);
+  await page.goto('/');
+  await expect(page.locator('.entry-envelope--open')).toBeVisible({ timeout: 7000 });
+  await expect(page.getByRole('button', { name: 'Skip reveal' })).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('.reticle')).toHaveCount(0);
+  await page.keyboard.press('e');
+  await expect(page.getByRole('button', { name: 'Use brass key' })).toBeFocused();
+  await expect(page.locator('.reticle')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.museumWalk?.().z)).toBeCloseTo(5.1);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible({ timeout: 30000 });
+});
+
+test('skipping the invitation goes straight to the door', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Skip opening' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Use brass key' })).toBeFocused({ timeout: 30000 });
+  await expect(page.getByRole('button', { name: 'Skip reveal' })).toHaveCount(0);
 });
 
 test('the opening preserves remaining time while paused or in a hidden tab', async ({ page }) => {
@@ -67,8 +70,7 @@ test('the opening preserves remaining time while paused or in a hidden tab', asy
   await expect(story).toHaveText(beats[0]);
   await page.clock.runFor(CLOCK_STEP + 1);
   await expect(story).toHaveText(beats[1]);
-  await page.getByRole('button', { name: 'Skip opening' }).click();
-  await expect(page.getByRole('button', { name: 'Take the brass key' })).toBeFocused();
+  await expect(page.locator('.entry-key-object')).toBeVisible();
 });
 
 test('the reduced-motion opening advances manually and fits narrow and landscape screens', async ({ page }) => {

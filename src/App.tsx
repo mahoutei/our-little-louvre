@@ -70,6 +70,7 @@ export function App() {
   const [visitWingRooms, setVisitWingRooms] = useState<WingAlley[]>();
   const [reset, setReset] = useState(0);
   const [doorRequest, setDoorRequest] = useState(0);
+  const [revealing, setRevealing] = useState(false);
   const [atDoor, setAtDoor] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -154,7 +155,8 @@ export function App() {
     showView('photos');
   }
 
-  function start() {
+  function start(cinematic: boolean) {
+    setRevealing(cinematic);
     void loadCollection();
     preload(modelUrl(room), { as: 'fetch', crossOrigin: 'anonymous' });
     setFailed(false);
@@ -220,7 +222,9 @@ export function App() {
     setAtDoor(false);
     setUnlocking(false);
   }, []);
+  const finishReveal = useCallback(() => setRevealing(false), []);
   const failWalkthrough = useCallback(() => {
+    setRevealing(false);
     unlockRequested.current = false;
     setFailed(true);
     setReady(undefined);
@@ -236,7 +240,7 @@ export function App() {
   return (
     <div className={`app app--${view}`}>
       <a className="skip-link" href="#main-content">Skip to content</a>
-      {view !== 'welcome' && <header className="masthead">
+      {view !== 'welcome' && !revealing && <header className="masthead">
         <button className="wordmark" onClick={welcome} aria-label="Our Little Louvre, welcome">
           <img src="/temple.svg" alt="" width="35" height="35" /> <span>Our Little Louvre</span>
         </button>
@@ -280,13 +284,17 @@ export function App() {
           {visited && !failed && <MuseumBoundary onFailure={failWalkthrough}>
             <Suspense fallback={null}>
               <Museum room={room} manifest={manifest} wingRooms={visitWingRooms ?? wingRooms}
-                active={view === 'museum' && !selection && !atriumPanel && !loading && !unlocking && !menuOpen} visible={view === 'museum'} reset={reset}
+                revealing={revealing} onRevealEnd={finishReveal}
+                active={view === 'museum' && !revealing && !selection && !atriumPanel && !loading && !unlocking && !menuOpen} visible={view === 'museum'} reset={reset}
                 atriumFrames={atriumFrames} onOpenAtriumFrame={!demo && atriumFrames ? openAtriumFrame : undefined}
                 doorRequest={doorRequest} unlocking={unlocking} onDoorProximity={setAtDoor} onUnlock={unlockDoor}
                 onReady={setReady} onDoorOpened={enterGallery} onOpen={openExhibit} onFailure={failWalkthrough} />
             </Suspense>
           </MuseumBoundary>}
-          {loading && <div className="walkthrough-state" role="status"><span className="loading-ring" />{roomLabel.loading}</div>}
+          {revealing && <div className={`temple-title${loading ? '' : ' temple-title--ready'}`} role="status">
+            Our Little Louvre{loading && <span className="entry-sr-only">{roomLabel.loading}</span>}
+          </div>}
+          {loading && !revealing && <div className="walkthrough-state" role="status"><span className="loading-ring" />{roomLabel.loading}</div>}
           {failed && <div className="walkthrough-state">
             <h1>The walkthrough is unavailable</h1>
             <div className="button-row walkthrough-recovery">
@@ -296,14 +304,16 @@ export function App() {
           </div>}
           {!loading && !failed && <>
             <RoomReveal key={room} room={room} />
-            <div className="scene-caption"><h1>{roomLabel.title}</h1></div>
-            {room === 'courtyard' && <div className="scene-actions">
-              <button className="button button--gold" type="button" disabled={unlocking}
+            {revealing ? <div className="scene-actions">
+              <button className="button button--glass" type="button" onClick={finishReveal}>Skip reveal</button>
+            </div> : <div className="scene-caption"><h1>{roomLabel.title}</h1></div>}
+            {room === 'courtyard' && !revealing && <div className="scene-actions">
+              <button className="button button--gold" type="button" autoFocus={atDoor} disabled={unlocking}
                 onClick={atDoor ? unlockDoor : () => setDoorRequest((current) => current + 1)}>
                 <Icon name="key" />{unlocking ? 'Unlocking…' : atDoor ? 'Use brass key' : 'Approach the temple doors'}
               </button>
             </div>}
-            {room === 'courtyard' && atDoor && !unlocking && <p className="door-prompt">Press <kbd>E</kbd> or select Use brass key.</p>}
+            {room === 'courtyard' && !revealing && atDoor && !unlocking && <p className="door-prompt">Press <kbd>E</kbd> or select Use brass key.</p>}
             {room === 'gallery' && contentFailed && <aside className="content-error">The exhibits couldn’t load. <button onClick={retryCollection}>Try again</button></aside>}
           </>}
         </main>

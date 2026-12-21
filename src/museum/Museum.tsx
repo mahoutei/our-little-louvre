@@ -27,6 +27,7 @@ import { wingRoomAt, wingWalls } from './wingLayout';
 type Props = {
   room: Room; manifest?: Manifest; wingRooms: readonly WingAlley[];
   atriumFrames?: Collection['atriumFrames']; onOpenAtriumFrame?: (slotIndex: number) => void;
+  revealing: boolean; onRevealEnd: () => void;
   active: boolean; visible: boolean; reset: number;
   doorRequest: number; unlocking: boolean; onDoorProximity: (near: boolean) => void; onUnlock: () => void;
   onReady: (room: Room) => void; onDoorOpened: () => void; onOpen: (exhibit: DisplayExhibit) => void; onFailure: () => void;
@@ -60,11 +61,12 @@ const EMPTY_WING_FRAMES: WingPlacement[] = [];
 const EMPTY_ATRIUM: AtriumPlacement[] = [];
 const EMPTY_OVERFLOW_ROOMS: readonly WingAlley[] = [];
 
-function World({ room, input, active, reset, doorRequest, unlocking, onDoorProximity, onUnlock, target, setTarget, onReady, onDoorOpened, inspectTarget, canManageFrames, onFailure, frames = EMPTY_FRAMES, atrium = EMPTY_ATRIUM, wingFrames = EMPTY_WING_FRAMES, overflowRooms = EMPTY_OVERFLOW_ROOMS }: Omit<RoomProps, 'wingRooms'> & { frames?: FramePlacement[]; atrium?: AtriumPlacement[]; wingFrames?: WingPlacement[]; overflowRooms?: readonly WingAlley[] }) {
+function World({ room, input, active, revealing, onRevealEnd, reset, doorRequest, unlocking, onDoorProximity, onUnlock, target, setTarget, onReady, onDoorOpened, inspectTarget, canManageFrames, onFailure, frames = EMPTY_FRAMES, atrium = EMPTY_ATRIUM, wingFrames = EMPTY_WING_FRAMES, overflowRooms = EMPTY_OVERFLOW_ROOMS }: Omit<RoomProps, 'wingRooms'> & { frames?: FramePlacement[]; atrium?: AtriumPlacement[]; wingFrames?: WingPlacement[]; overflowRooms?: readonly WingAlley[] }) {
   const { camera, gl, size, invalidate } = useThree();
   const { scene: building } = useGLTF(modelUrl(room), false);
   const canvas = gl.domElement;
-  const initialPose = rooms[room].spawn;
+  const initialPose = room === 'courtyard' ? doorPose : rooms[room].spawn;
+  const revealStart = useRef<number | undefined>(undefined);
   const pose = useRef({ ...initialPose });
   const walls = useMemo(() => room === 'gallery' ? [...rooms.gallery.walls, ...wingWalls(overflowRooms.length)] : rooms.courtyard.walls, [room, overflowRooms.length]);
   const architecture = useRef<Group>(null);
@@ -131,10 +133,31 @@ function World({ room, input, active, reset, doorRequest, unlocking, onDoorProxi
   }, [doorRequest, placePlayer, room]);
 
   useEffect(() => { onReady(room); }, [onReady, room]);
+  useEffect(() => {
+    if (!revealing) return;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (motion.matches) onRevealEnd();
+    let hiddenAt = 0;
+    const syncVisibility = () => {
+      if (document.hidden) {
+        hiddenAt = performance.now();
+        return;
+      }
+      if (hiddenAt && revealStart.current !== undefined) revealStart.current += performance.now() - hiddenAt;
+      hiddenAt = 0;
+      invalidate();
+    };
+    motion.addEventListener('change', onRevealEnd);
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      motion.removeEventListener('change', onRevealEnd);
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
+  }, [revealing, invalidate, onRevealEnd]);
   useLayoutEffect(() => {
     wasMoving.current = false;
-    if (active) invalidate();
-  }, [active, invalidate]);
+    if (active || revealing) invalidate();
+  }, [active, revealing, invalidate]);
   useLayoutEffect(() => { if (room === 'courtyard') gl.shadowMap.needsUpdate = true; }, [gl, room]);
   useEffect(() => {
     const lost = (event: Event) => { event.preventDefault(); onFailure(); };
@@ -143,6 +166,19 @@ function World({ room, input, active, reset, doorRequest, unlocking, onDoorProxi
   }, [canvas, onFailure]);
 
   useFrame((state, delta) => {
+    if (revealing) {
+      const from = rooms.courtyard.spawn;
+      if (document.hidden) return;
+      const now = performance.now();
+      revealStart.current ??= now;
+      const t = Math.min(1, (now - revealStart.current) / 4500);
+      const wide = (1 + Math.cos(Math.PI * t)) / 2;
+      camera.position.set(from.x * wide, EYE_HEIGHT + 0.8 * wide, doorPose.z + (from.z - doorPose.z) * wide);
+      camera.rotation.set(doorPose.pitch + (from.pitch - doorPose.pitch) * wide, from.yaw * wide, 0, 'YXZ');
+      if (t === 1) onRevealEnd();
+      else invalidate();
+      return;
+    }
     if (!active) return;
     const player = pose.current;
     const controls = input.current;

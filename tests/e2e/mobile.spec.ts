@@ -6,7 +6,6 @@ test('the phone visit menu and scene caption stay clear at each width and after 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await page.getByRole('button', { name: 'Skip opening' }).tap();
-  await page.getByRole('button', { name: 'Take the brass key' }).tap();
   const caption = page.locator('.scene-caption');
   await expect(caption).toBeVisible();
   // Add the signed-in Studio action to the demo menu for the layout check.
@@ -48,8 +47,6 @@ test('phone controls clear the notch, stay reachable, and fit after rotation', a
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await page.getByRole('button', { name: 'Skip opening' }).tap();
-  await page.getByRole('button', { name: 'Take the brass key' }).tap();
-  await page.getByRole('button', { name: 'Approach the temple doors' }).tap();
   const useKey = page.getByRole('button', { name: 'Use brass key' });
   await expect(useKey).toBeVisible();
 

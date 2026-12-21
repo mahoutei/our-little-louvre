@@ -34,7 +34,6 @@ test('the phone walkthrough renders on input and goes idle in both rooms', async
   await page.getByRole('button', { name: 'Enable sound' }).click();
   await expect(page.getByRole('button', { name: 'Turn sound off' })).toBeVisible();
   await page.getByRole('button', { name: 'Skip opening' }).click();
-  await page.getByRole('button', { name: 'Take the brass key' }).click();
   await expect(page.getByRole('heading', { name: 'The Courtyard' })).toBeVisible({ timeout: 30_000 });
   const modelDownloads = await page.evaluate(() => performance.getEntriesByName(new URL('/models/courtyard.glb', location.href).href)
     .filter((entry) => (entry as PerformanceResourceTiming).transferSize > 0).length);
@@ -50,7 +49,6 @@ test('the phone walkthrough renders on input and goes idle in both rooms', async
   finally { await page.keyboard.up('w'); }
   await expect.poll(() => drawsWhileIdle(page), { timeout: 8000 }).toBe(0);
 
-  await page.getByRole('button', { name: 'Approach the temple doors' }).click();
   await page.getByRole('button', { name: 'Use brass key' }).click();
   await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => drawsWhileIdle(page), { timeout: 8000 }).toBe(0);
