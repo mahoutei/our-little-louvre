@@ -20,6 +20,7 @@ jobs:
       VERCEL_ORG_ID: team_gw11iCV6qsRpyLK2GISI7U1A
       VERCEL_PROJECT_ID: prj_HGkNmCeKbl3v1scabPxW6ZvNNFoh
       STAGING_HOST: our-little-louvre-staging-mahouteis-projects.vercel.app
+      MUSEUM_HOST: meandmyhippo.vercel.app
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -44,6 +45,7 @@ jobs:
             exit 0
           fi
           vercel alias set "$deployment" "$STAGING_HOST" --scope mahouteis-projects --token "$VERCEL_TOKEN"
+          vercel alias set "$deployment" "$MUSEUM_HOST" --scope mahouteis-projects --token "$VERCEL_TOKEN"
 
           # Compare the deployment and link settings without logging the share token.
           curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" \

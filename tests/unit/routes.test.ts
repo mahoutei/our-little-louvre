@@ -136,6 +136,24 @@ it('keeps the guest list private and sends only invited addresses a PKCE email',
   }
 });
 
+it.each(['meandmyhippo.vercel.app', 'our-little-louvre-staging-mahouteis-projects.vercel.app'])(
+  'returns preview sign-in to the same trusted host %s', async host => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
+    vi.stubGlobal('fetch', send);
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    try {
+      await app.request('https://' + host + '/api/auth/sign-in', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://' + host },
+        body: JSON.stringify({ email: 'owner@example.com', code_challenge: 'a'.repeat(43), code_challenge_method: 's256' }),
+      });
+      expect(new URL(String(send.mock.calls[0][0])).searchParams.get('redirect_to')).toBe('https://' + host + '/auth/callback');
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
 it('dispatches nested API requests through the Vercel Web handler', async () => {
   const response = await vercelFunction.fetch(
     new Request('https://museum.example/api/uploads/discard', { method: 'POST' }),
