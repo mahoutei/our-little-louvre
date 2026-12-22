@@ -11,6 +11,7 @@ test('the fountain moves nearby and the right-hand lane leads beyond it', async 
   }
   await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => window.museumWalk?.().fountain)).toBe(true);
+  expect(await page.evaluate(() => window.museumWalk?.().sunlit)).toBe(true);
 
   const frames = () => page.evaluate(() => window.museumWalk?.().frames ?? 0);
   const idleFrames = async () => {

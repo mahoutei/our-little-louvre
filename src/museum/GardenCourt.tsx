@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Color, DoubleSide, Float32BufferAttribute, Frustum, InstancedMesh, LatheGeometry, Matrix4, Object3D, ShaderMaterial, Vector2, Vector3 } from 'three';
+import { AdditiveBlending, CanvasTexture, SRGBColorSpace, Color, DoubleSide, Float32BufferAttribute, Frustum, InstancedMesh, LatheGeometry, Matrix4, Object3D, ShaderMaterial, Vector2, Vector3 } from 'three';
 import type { Camera } from 'three';
+import { afternoonSun } from './Scenery';
 import architecture from './architecture.json';
 
 const { basin, planterRadius, planterRows, planterX, standRows, standX } = architecture.garden;
@@ -80,8 +81,8 @@ const basinFragment = `
     float fresnel = pow(1.0 - clamp(dot(normal, eye), 0.0, 1.0), 2.4);
     float shallows = smoothstep(uRadius - 0.30, uRadius, r);
     float light = pow(max(0.0, dot(reflect(-eye, normal), normalize(vec3(-0.29, 0.84, 0.45)))), 25.0);
-    vec3 color = mix(vec3(0.065, 0.22, 0.19), vec3(0.27, 0.35, 0.26), shallows * 0.69);
-    color = mix(color, vec3(0.35, 0.48, 0.49), fresnel * 0.8);
+    vec3 color = mix(vec3(0.018, 0.22, 0.24), vec3(0.15, 0.49, 0.36), shallows * 0.69);
+    color = mix(color, vec3(0.34, 0.64, 0.71), fresnel * 0.8);
     color += (0.012 * bands + 0.12 * wake + 0.28 * light) * vec3(0.81, 1.0, 0.91);
     gl_FragColor = vec4(color, 0.73 + fresnel * 0.18 - shallows * 0.14);
     #include <tonemapping_fragment>
@@ -223,7 +224,9 @@ function GardenInstances({ name, items, children }: { name: string; items: Place
     if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
     batch.computeBoundingSphere();
   }, [items]);
-  return <instancedMesh name={name} ref={instances} args={[undefined, undefined, items.length]}>{children}</instancedMesh>;
+  const light = items === planting.halos || items === rays;
+  return <instancedMesh name={name} renderOrder={light ? 2 : 0} frustumCulled={items !== rays}
+    raycast={light ? ignoreLight : InstancedMesh.prototype.raycast} ref={instances} args={[undefined, undefined, items.length]}>{children}</instancedMesh>;
 }
 
 const stands = standRows.flatMap((z, row) => [-1, 1].map((side, column) => ({ x: side * standX, z, side, slotIndex: row * 2 + column })));
@@ -241,24 +244,131 @@ const mounts = stands.map(({ x, z, side, slotIndex }) => ({
 }));
 const urns: Placement[] = [-planterX, planterX].flatMap((x) => planterRows.map((z) => ({ at: [x, 0, z], scale: [1, 1, 1] })));
 
+// Project the same afternoon sun used for the baked dome and its bronze ribs.
+const slope = afternoonSun.clone().divideScalar(afternoonSun.y);
+const rayUniforms = { slope: { value: slope } };
+const rays: Placement[] = [
+  [1.1, -8.1, 1.85, 7.8], [2.45, -9.4, 0.64, 9.4], [3.4, -10.1, 1.5, 10],
+  [0.15, -11.8, 0.88, 7], [1.5, -13.3, 2.4, 8], [2.7, -16.2, 1.15, 9],
+].map(([x, z, width, height]) => ({ at: [x, 0, z], scale: [width, height, 1] }));
+
+// A single static floor layer keeps contact shadows off the mobile shadow-map budget.
+function courtFloor(mountedSlots: readonly number[]) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(48, 0, 0, 48, 256, 512 - basin.z * 48);
+  function pool(x: number, z: number, w: number, h: number, tint: string, core: number) {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.scale(w, h);
+    const fade = ctx.createRadialGradient(0, 0, core, 0, 0, 1);
+    fade.addColorStop(0, tint);
+    fade.addColorStop(1, 'transparent');
+    ctx.fillStyle = fade;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+  pool(1.36, -11.4, 3.92, 8.2, '#ffe5a88e', 0.36);
+  // Leave fine bands of shade in the sunlight between the glazing bars.
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.strokeStyle = '#0009';
+  ctx.lineWidth = 0.135;
+  for (let i = -6; i <= 6; i++) {
+    ctx.beginPath();
+    ctx.moveTo(-3, basin.z + i * 1.55);
+    ctx.lineTo(5.3, basin.z + i * 1.55 - 3.4);
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  pool(basin.x, basin.z, basin.radius + 0.48, basin.radius + 0.48, '#211d19a0', 0.76);
+  for (const { at: [x, , z] } of urns) {
+    pool(x, z, 0.58, 0.58, '#231e19bd', 0.37);
+    pool(x - slope.x * 0.55, z - slope.z * 0.55, 0.53, 0.43, '#30291e6d', 0.32);
+  }
+  for (const { x, z, slotIndex } of stands) {
+    pool(x, z, 0.52, 1.19, '#211c18b5', 0.46);
+    ctx.save();
+    ctx.transform(-slope.x, -slope.z, 0, 1, x, z);
+    // Overlapping silhouettes soften the edges even on Safari without canvas filters.
+    ctx.fillStyle = '#241f1914';
+    for (let i = 0; i < 7; i++) {
+      const blur = 0.026 * i;
+      ctx.fillRect(0, -0.67 - blur, 0.76 + blur, 1.34 + 2 * blur);
+      if (mountedSlots.includes(slotIndex)) {
+        ctx.fillRect(1.02 - blur, -0.66 - blur, 1.32 + 2 * blur, 1.32 + 2 * blur);
+      }
+    }
+    ctx.restore();
+  }
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  return map;
+}
+
+function Skylight({ mountedSlots }: { mountedSlots: readonly number[] }) {
+  const map = useMemo(() => courtFloor(mountedSlots), [mountedSlots]);
+  useEffect(() => () => map.dispose(), [map]);
+  return <>
+    <mesh raycast={ignoreLight} position={[0, 0.018, basin.z]} rotation-x={-Math.PI / 2}>
+      <planeGeometry args={[512 / 48, 1024 / 48]} />
+      <meshBasicMaterial map={map} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+    <GardenInstances name="Skylight rays" items={rays}>
+      <planeGeometry />
+      <shaderMaterial transparent depthWrite={false} side={DoubleSide} forceSinglePass blending={AdditiveBlending}
+        uniforms={rayUniforms} vertexShader={`
+          uniform vec3 slope;
+          varying vec2 vUv;
+          varying float distanceToEye;
+          void main() {
+            vec3 base = instanceMatrix[3].xyz;
+            vec3 across = normalize(cross(slope, cameraPosition - base));
+            vec3 center = base + slope * uv.y * instanceMatrix[1].y;
+            vec3 world = center + across * position.x * instanceMatrix[0].x * (1.25 - 0.55 * uv.y);
+            vec4 view = viewMatrix * vec4(world, 1.0);
+            vUv = uv;
+            distanceToEye = -view.z;
+            gl_Position = projectionMatrix * view;
+          }
+        `} fragmentShader={`
+          varying vec2 vUv;
+          varying float distanceToEye;
+          void main() {
+            float edge = 1.0 - smoothstep(0.0, 0.5, abs(vUv.x - 0.5));
+            float veil = smoothstep(0.0, 0.37, vUv.y) * (1.0 - smoothstep(0.78, 1.0, vUv.y));
+            float streak = 0.78 + 0.15 * sin(vUv.x * 27.0) + 0.07 * sin(vUv.x * 122.0);
+            float glow = edge * veil * streak * smoothstep(0.4, 2.5, distanceToEye);
+            gl_FragColor = vec4(1.0, 0.85, 0.55, glow * (0.115 + 0.29 * vUv.y));
+          }
+        `} />
+    </GardenInstances>
+  </>;
+}
+
 function gardenPlanting() {
   const pads: Placement[] = [];
   const foliage: Placement[] = [];
   const greens = ['#43673a', '#607b42', '#718a4e', '#365e42', '#58754d'];
-  const flowerColors = ['#efa6a3', '#f3d0bf', '#f9e1aa', '#c97e91'];
+  const petals: Placement[] = [];
+  const halos: Placement[] = [];
+  const flowerColors = ['#ff4875', '#ff9651', '#fff1bc', '#ff6bb5'];
 
   function bloom(x: number, y: number, z: number, angle: number, size: number, color: string, lily = false) {
+    const diameter = size * 5.6;
+    halos.push({ at: [x, y + size * 0.38, z], scale: [diameter, diameter, 1], color });
     const count = lily ? 7 : 5;
     for (let petal = 0; petal < count; petal++) {
       const a = angle + petal * 2 * Math.PI / count;
-      foliage.push({ at: [x + size * 0.56 * Math.sin(a), y, z + size * 0.56 * Math.cos(a)],
+      petals.push({ at: [x + size * 0.56 * Math.sin(a), y, z + size * 0.56 * Math.cos(a)],
         scale: [size * 0.34, size * 0.17, size * 0.69], rotation: [-0.45, a, 0], color });
       if (lily) {
-        foliage.push({ at: [x + size * 0.32 * Math.sin(a + 0.24), y + size * 0.18, z + size * 0.32 * Math.cos(a + 0.24)],
+        petals.push({ at: [x + size * 0.32 * Math.sin(a + 0.24), y + size * 0.18, z + size * 0.32 * Math.cos(a + 0.24)],
           scale: [size * 0.25, size * 0.16, size * 0.56], rotation: [-0.86, a + 0.24, 0], color });
       }
     }
-    foliage.push({ at: [x, y + size * 0.42, z], scale: [size * 0.29, size * 0.16, size * 0.29], color: '#d9a749' });
+    petals.push({ at: [x, y + size * 0.42, z], scale: [size * 0.29, size * 0.16, size * 0.29], color: '#ffbf24' });
   }
 
   const lilySpots = [
@@ -271,7 +381,7 @@ function gardenPlanting() {
     const swivel = 2.4 * index;
     pads.push({ at: [x, waterHeight + 0.008 + index * 0.0007, z], scale: [size, size * 0.84, 1],
       rotation: [-Math.PI / 2, 0, swivel], color: greens[index % greens.length] });
-    if (index % 3 === 0) bloom(x, waterHeight + 0.042, z, swivel, 0.116, index % 2 === 0 ? '#fff1db' : '#ecb3bd', true);
+    if (index % 3 === 0) bloom(x, waterHeight + 0.042, z, swivel, 0.155, index % 2 === 0 ? '#fff5c5' : '#ff6396', true);
   });
 
   urns.forEach(({ at: [x, , z] }, index) => {
@@ -290,13 +400,19 @@ function gardenPlanting() {
       const dz = Math.cos(angle) * reach;
       foliage.push({ at: [x + dx * 0.78, (0.55 + height) * 0.5, z + dz * 0.78],
         scale: [0.012, (height - 0.52) * 0.55, 0.012], rotation: [0.22, angle, 0], color: '#637645' });
-      bloom(x + dx, height, z + dz, angle, 0.064 + (flower % 2) * 0.014, flowerColors[(index + flower) % flowerColors.length]);
+      bloom(x + dx, height, z + dz, angle, 0.087 + (flower % 2) * 0.019, flowerColors[(index + flower) % flowerColors.length]);
     }
   });
-  return { pads, foliage };
+  return { pads, foliage, petals, halos };
 }
 
 const planting = gardenPlanting();
+const ignoreLight = () => {};
+
+function petalLight(shader: { fragmentShader: string }) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>',
+    '#include <color_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.43;');
+}
 
 function GardenPlants() {
   const urn = useMemo(() => carvedStone([
@@ -315,8 +431,34 @@ function GardenPlants() {
     <GardenInstances name="Lily pads" items={planting.pads}>
       <circleGeometry args={[1, 21, 0.23, Math.PI * 2 - 0.45]} /><meshStandardMaterial roughness={0.44} />
     </GardenInstances>
-    <GardenInstances name="Garden foliage and blossoms" items={planting.foliage}>
-      <sphereGeometry args={[1, 8, 5]} /><meshStandardMaterial roughness={0.62} />
+    <GardenInstances name="Garden foliage" items={planting.foliage}>
+      <sphereGeometry args={[1, 8, 5]} /><meshStandardMaterial emissive="#315623" emissiveIntensity={0.47} roughness={0.62} />
+    </GardenInstances>
+    <GardenInstances name="Luminous petals" items={planting.petals}>
+      <sphereGeometry args={[1, 10, 7]} />
+      <meshStandardMaterial roughness={0.54} emissive="#ffbc73" emissiveIntensity={0.12} onBeforeCompile={petalLight} />
+    </GardenInstances>
+    <GardenInstances name="Flower glow" items={planting.halos}>
+      <planeGeometry />
+      <shaderMaterial transparent depthWrite={false} blending={AdditiveBlending}
+        vertexShader={`
+          varying vec2 offset;
+          varying vec3 tint;
+          void main() {
+            offset = uv - 0.5;
+            tint = instanceColor;
+            vec4 center = modelViewMatrix * instanceMatrix[3];
+            center.xy += position.xy * instanceMatrix[0].x;
+            gl_Position = projectionMatrix * center;
+          }
+        `} fragmentShader={`
+          varying vec2 offset;
+          varying vec3 tint;
+          void main() {
+            float glow = max(0.0, 1.0 - 2.0 * length(offset));
+            gl_FragColor = vec4(tint, 0.34 * glow * glow);
+          }
+        `} />
     </GardenInstances>
   </>;
 }
@@ -324,13 +466,14 @@ function GardenPlants() {
 export function GardenCourt({ active, mountedSlots }: { active: boolean; mountedSlots: readonly number[] }) {
   const installed = useMemo(() => mounts.flatMap(({ slotIndex, posts }) => mountedSlots.includes(slotIndex) ? posts : []), [mountedSlots]);
   return <group name="Garden court props">
+    <Skylight mountedSlots={mountedSlots} />
     <GardenFountain active={active} />
     <GardenPlants />
     <GardenInstances name="Garden photo plinths" items={plinths}>
       <boxGeometry /><meshStandardMaterial roughness={0.77} />
     </GardenInstances>
     {installed.length > 0 && <GardenInstances name="Bronze photo mounts" items={installed}>
-      <boxGeometry /><meshStandardMaterial color="#746652" roughness={0.43} metalness={0.33} />
+      <boxGeometry /><meshStandardMaterial color="#947443" emissive="#47311b" emissiveIntensity={0.45} roughness={0.43} metalness={0.33} />
     </GardenInstances>}
   </group>;
 }

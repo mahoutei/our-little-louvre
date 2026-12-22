@@ -8,7 +8,7 @@ import { entranceZ } from './layout';
 import { TempleDoors } from './TempleDoors';
 import { useSurfaceDetail } from './SurfaceDetail';
 
-const afternoonSun = new Vector3(-22, 31, 14);
+export const afternoonSun = new Vector3(-22, 31, 14);
 const skyUniforms = { sunDirection: { value: afternoonSun.clone().normalize() } };
 
 export function Architecture({ room, scene }: { room: Room; scene: Object3D }) {
@@ -88,8 +88,8 @@ export function CourtyardLight({ unlocking, onDoorOpened }: { unlocking: boolean
 
 export function GalleryLight() {
   return <>
-    <color attach="background" args={['#a4bec4']} />
-    <hemisphereLight color="#c5d5dc" groundColor="#a38762" intensity={0.39} />
-    <directionalLight color="#ffe1bb" position={afternoonSun} intensity={0.21} />
+    <color attach="background" args={['#e2f4ff']} />
+    <hemisphereLight color="#b5d8ff" groundColor="#ffd2a0" intensity={0.46} />
+    <directionalLight color="#ffdfa6" position={afternoonSun} intensity={0.83} />
   </>;
 }

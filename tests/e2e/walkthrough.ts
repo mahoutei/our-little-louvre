@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-type WalkSnapshot = { x: number; z: number; frames: number; fountain: boolean };
+type WalkSnapshot = { x: number; z: number; frames: number; fountain: boolean; sunlit: boolean };
 
 declare global {
   interface Window {
@@ -41,7 +41,9 @@ export async function observeWalkthrough(page: Page) {
           };
           window.museumWalk = () => {
             const { camera, scene } = store.getState();
-            return { x: camera.position.x, z: camera.position.z, frames, fountain: Boolean(scene.getObjectByName('Fountain water')) };
+            return { x: camera.position.x, z: camera.position.z, frames,
+              fountain: Boolean(scene.getObjectByName('Fountain water')),
+              sunlit: Boolean(scene.getObjectByName('Skylight rays') && scene.getObjectByName('Luminous petals')) };
           };
         },
       },

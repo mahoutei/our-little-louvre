@@ -42,7 +42,7 @@ export function useSurfaceDetail(scene: Object3D, room: Room, invalidate: () => 
         for (const material of bakedMaterials) {
           const { lightMap, lightMapIntensity } = material;
           material.lightMap = atlas;
-          material.lightMapIntensity = 1.55;
+          material.lightMapIntensity = 1.29;
           material.needsUpdate = true;
           restore.push(() => {
             material.lightMap = lightMap;

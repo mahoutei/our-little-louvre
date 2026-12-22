@@ -90,7 +90,7 @@ export function ExhibitFrame({ placement, name, onInspect, enabled, size: custom
   } : undefined}>
     <mesh position={[0, 0, 0.006]}><boxGeometry args={[size, size, 0.12]} />
       <meshStandardMaterial color={stone ? '#d4c7af' : '#796950'} roughness={stone ? 0.79 : 0.46}
-        metalness={stone ? 0 : 0.44} emissive={daylit ? (stone ? '#6b6050' : '#463021') : '#000000'} emissiveIntensity={0.36} /></mesh>
+        metalness={stone ? 0 : 0.44} emissive={daylit ? (stone ? '#6b6050' : '#845933') : '#000000'} emissiveIntensity={0.36} /></mesh>
     <mesh position={[0, 0, 0.071]}><boxGeometry args={[matSize, matSize, 0.014]} /><meshStandardMaterial color="#e4dfd2"
       emissive={daylit ? '#e4dfd2' : '#000000'} emissiveIntensity={0.19} roughness={0.93} /></mesh>
     {exhibit?.published && <PhotoSurface key={exhibit.thumbnailUrl} url={exhibit.thumbnailUrl} size={matSize - size * 0.09} daylit={daylit} />}
