@@ -1,8 +1,8 @@
 import type { Member } from '@prisma/client';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
-import type { MiddlewareHandler } from 'hono';
+import type { Handler, MiddlewareHandler } from 'hono';
 import { pausedMessageFor } from '../shared/pause.js';
-import { ApiError } from './http.js';
+import { ApiError, readJson } from './http.js';
 import { env, guestListReady, isAllowedEmail, nameFor, roleFor, serverReady } from './env.js';
 import { prisma } from './prisma.js';
 import { supabaseAdmin } from './supabase.js';
@@ -64,14 +64,37 @@ export const requireOpenMuseum: MiddlewareHandler<AppBindings> = async (c, next)
   await next();
 };
 
-export function allowedEmailResult(email: string) {
-  const normalized = email.trim().toLowerCase();
-  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized);
-  return {
-    allowed: valid && guestListReady() && isAllowedEmail(normalized),
-    configured: guestListReady(),
-  };
-}
+export const requestSignIn: Handler<AppBindings> = async (c) => {
+  const key = env.supabasePublishableKey || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  if (!serverReady() || !guestListReady() || !key) throw new ApiError(503, 'Sign-in is not configured.');
+  if (!c.req.header('Content-Type')?.startsWith('application/json')) throw new ApiError(415, 'Expected JSON.');
+  const body = await readJson<Record<string, unknown>>(c);
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const challenge = body?.code_challenge;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || body?.code_challenge_method !== 's256'
+    || typeof challenge !== 'string' || !/^[\w-]{43}$/.test(challenge)) {
+    throw new ApiError(400, 'Invalid sign-in request.');
+  }
+
+  // Mask the fast path for unknown addresses and never expose per-address provider errors.
+  const minimumWait = new Promise((resolve) => setTimeout(resolve, 1500));
+  if (isAllowedEmail(email)) {
+    const origin = process.env.VERCEL_ENV === 'production' ? 'https://our-little-louvre.vercel.app'
+      : process.env.VERCEL_ENV === 'preview' ? 'https://our-little-louvre-staging-mahouteis-projects.vercel.app'
+      : 'http://localhost:5173';
+    const url = new URL('/auth/v1/otp', env.supabaseUrl);
+    url.searchParams.set('redirect_to', `${origin}/auth/callback`);
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code_challenge: challenge, code_challenge_method: 's256', create_user: true }),
+      signal: AbortSignal.timeout(10000),
+    }).catch(() => null);
+    if (!response?.ok) console.error('Sign-in email request failed.', response?.status ?? 'connection error');
+  }
+  await minimumWait;
+  return c.json({}, 202);
+};
 
 export function memberView(member: Member) {
   return {

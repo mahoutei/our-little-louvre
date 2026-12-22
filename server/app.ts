@@ -5,9 +5,10 @@ import { LIMITS, MAX_FRAMES_PER_ALLEY, STORAGE_BUCKET, UPLOAD_IMAGE_TYPES } from
 import { highestAlley, nextWingSlot, WingFullError, type TargetSlot } from '../shared/slots.js';
 import type { ExhibitPatch, NewExhibitInput, WingSlot } from '../shared/types.js';
 import { fieldsFrom, tidyCaption, validateExhibitFields } from '../shared/validation.js';
-import { allowedEmailResult, memberView, pauseMessageFor, requireMember, requireOpenMuseum, type AppBindings } from './auth.js';
+import { requestSignIn, memberView, pauseMessageFor, requireMember, requireOpenMuseum, type AppBindings } from './auth.js';
 import { env } from './env.js';
 import { ApiError, readJson } from './http.js';
+import { archivePhoto, removedList, requireVersion, restorePhoto } from './recovery.js';
 import { prisma } from './prisma.js';
 import { atriumFrameViews, buildCollection, buildStudioData, isPrivatePhotoPath, readLetter, removeStoragePaths } from './serialize.js';
 import { supabaseAdmin } from './supabase.js';
@@ -36,7 +37,11 @@ async function attachedUploadPaths(tx: Prisma.TransactionClient, paths: string[]
     where: { OR: [{ imagePath: { in: paths } }, { thumbPath: { in: paths } }] },
     select: { imagePath: true, thumbPath: true },
   });
-  return new Set(exhibits.flatMap(({ imagePath, thumbPath }) => [imagePath, thumbPath]));
+  const snapshots = await tx.removedPhoto.findMany({
+    where: { OR: [{ imagePath: { in: paths } }, { thumbPath: { in: paths } }] },
+    select: { imagePath: true, thumbPath: true },
+  });
+  return new Set([...exhibits, ...snapshots].flatMap(({ imagePath, thumbPath }) => [imagePath, thumbPath]));
 }
 
 async function retireUnattachedUploads(tx: Prisma.TransactionClient, paths: string[]): Promise<string[]> {
@@ -54,9 +59,35 @@ async function retireUnattachedUploads(tx: Prisma.TransactionClient, paths: stri
 }
 
 async function removeRetiredUploads(paths: string[]): Promise<void> {
-  await removeStoragePaths(paths).catch((error: unknown) => {
-    console.error('Could not remove retired uploads.', error);
+  if (!paths.length) return;
+  try {
+    await removeStoragePaths(paths);
+    await prisma.discardedUpload.updateMany({
+      where: { path: { in: paths } }, data: { cleanedAt: new Date() },
+    });
+  } catch {
+    console.error('Storage cleanup pending. The next sweep will retry.');
+  }
+}
+
+async function sweepRemoved() {
+  const paths = await withExhibitLock(async tx => {
+    const now = new Date();
+    const expired = await tx.removedPhoto.findMany({ where: { expiresAt: { lte: now } }, take: 50 });
+    if (expired.length) {
+      await tx.removedPhoto.deleteMany({ where: { id: { in: expired.map(row => row.id) } } });
+      await retireUnattachedUploads(tx, expired.flatMap(row => [row.imagePath, row.thumbPath]));
+    }
+    const pending = await tx.discardedUpload.findMany({
+      where: { cleanedAt: null }, orderBy: { attemptedAt: { sort: 'asc', nulls: 'first' } }, take: 100,
+    });
+    if (!pending.length) return [];
+    const batch = pending.map(row => row.path);
+    await tx.discardedUpload.updateMany({ where: { path: { in: batch } }, data: { attemptedAt: now } });
+    const attached = await attachedUploadPaths(tx, batch);
+    return batch.filter(path => !attached.has(path) && isPrivatePhotoPath(path));
   });
+  await removeRetiredUploads(paths);
 }
 
 async function discardUnattachedUploads(paths: string[]): Promise<void> {
@@ -118,7 +149,7 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-app.get('/auth/allowed', (c) => c.json(allowedEmailResult(c.req.query('email') ?? '')));
+app.post('/auth/sign-in', requestSignIn);
 
 app.use('/me', requireMember);
 app.use('/collection', requireMember, requireOpenMuseum);
@@ -129,6 +160,38 @@ app.use('/exhibits', requireMember, requireOpenMuseum);
 app.use('/exhibits/*', requireMember, requireOpenMuseum);
 app.use('/atrium-frames/*', requireMember, requireOpenMuseum);
 app.use('/letter', requireMember, requireOpenMuseum);
+app.use('/removed', requireMember, requireOpenMuseum);
+app.use('/removed/*', requireMember, requireOpenMuseum);
+
+app.get('/maintenance/cleanup', async c => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || c.req.header('Authorization') !== `Bearer ${secret}`) throw new ApiError(401, 'Unauthorized');
+  await sweepRemoved();
+  return c.json({ ok: true });
+});
+
+app.get('/removed', async c => {
+  await sweepRemoved();
+  return c.json(await removedList());
+});
+
+app.post('/removed/:id/restore', async c => {
+  const body = await readJson<{target?: string}>(c);
+  await withExhibitLock(tx => restorePhoto(tx, c.req.param('id'), body?.target));
+  return c.json({ collection: await buildCollection(c.get('member'), true) });
+});
+
+app.delete('/removed/:id', async c => {
+  const paths = await withExhibitLock(async tx => {
+    const id = c.req.param('id');
+    const record = await tx.removedPhoto.findUnique({ where: { id } });
+    if (!record) return [];
+    await tx.removedPhoto.delete({ where: { id } });
+    return retireUnattachedUploads(tx, [record.imagePath, record.thumbPath]);
+  });
+  await removeRetiredUploads(paths);
+  return c.json({ collection: await buildCollection(c.get('member'), true) });
+});
 
 app.get('/me', (c) => {
   const member = c.get('member');
@@ -323,11 +386,11 @@ app.patch('/exhibits/:id', async (c) => {
     };
   }
 
-  let retired: string[];
   try {
-    retired = await withExhibitLock(async (tx) => {
+    await withExhibitLock(async (tx) => {
       const existing = await tx.exhibit.findUnique({ where: { id: c.req.param('id') } });
       if (!existing) throw new ApiError(404, 'That photograph is not in the collection.');
+      requireVersion(existing, body.updatedAt);
       const fields = fieldsOrThrow({
         title: body.title ?? existing.title,
         caption: body.caption ?? existing.caption,
@@ -339,7 +402,7 @@ app.patch('/exhibits/:id', async (c) => {
       const published = existing.origin === 'ORIGINAL' && files ? true
         : existing.origin === 'WING' && typeof body.published === 'boolean' ? body.published : existing.published;
       await tx.exhibit.update({ where: { id: existing.id }, data: { ...fields, dateLabel: fields.dateLabel ?? null, ...files, published } });
-      return newFiles ? retireUnattachedUploads(tx, [existing.imagePath, existing.thumbPath]) : [];
+      if (newFiles) await archivePhoto(tx, existing);
     });
   } catch (error) {
     if (files) await discardUnattachedUploads([files.imagePath, files.thumbPath]).catch((cleanupError: unknown) => {
@@ -347,15 +410,17 @@ app.patch('/exhibits/:id', async (c) => {
     });
     throw error;
   }
-  await removeRetiredUploads(retired);
   return c.json({ collection: await buildCollection(member, c.req.query('view') !== 'gallery') });
 });
 
 app.delete('/exhibits/:id', async (c) => {
   const member = c.get('member');
-  const retired = await withExhibitLock(async (tx) => {
+  const body = await readJson<{updatedAt?: string}>(c);
+  await withExhibitLock(async (tx) => {
     const existing = await tx.exhibit.findUnique({ where: { id: c.req.param('id') } });
     if (!existing) throw new ApiError(404, 'That photograph is not in the collection.');
+    requireVersion(existing, body?.updatedAt);
+    await archivePhoto(tx, existing);
     if (existing.origin === 'ORIGINAL') {
       await tx.exhibit.update({ where: { id: existing.id }, data: {
         imagePath: '', thumbPath: '', width: null, height: null, published: false,
@@ -363,9 +428,7 @@ app.delete('/exhibits/:id', async (c) => {
     } else {
       await tx.exhibit.delete({ where: { id: existing.id } });
     }
-    return retireUnattachedUploads(tx, [existing.imagePath, existing.thumbPath]);
   });
-  await removeRetiredUploads(retired);
   return c.json({ collection: await buildCollection(member, c.req.query('view') !== 'gallery') });
 });
 

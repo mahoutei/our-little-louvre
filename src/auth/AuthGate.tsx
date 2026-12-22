@@ -149,12 +149,7 @@ function InvitationGate({ linkCallback }: { linkCallback: boolean }) {
     setError(null);
     try {
       const address = target.trim().toLowerCase();
-      const result = await auth.signIn(address);
-      if (result === 'not-allowed') {
-        setSentTo('');
-        setError('Use the email address on your invitation.');
-        return;
-      }
+      await auth.signIn(address);
       setSentTo(address);
       setCode('');
       resendAt.current = Date.now() + 60_000;
@@ -194,7 +189,8 @@ function InvitationGate({ linkCallback }: { linkCallback: boolean }) {
     <p className="eyebrow">Private admission</p>
     <h1 id="gate-heading" ref={heading} tabIndex={-1} className="gate-title">{sentTo ? 'Check your inbox' : 'Your invitation'}</h1>
     {sentTo ? <>
-      <p className="gate-copy">We sent an email to <strong>{sentTo}</strong>. Open the sign-in link in this browser to enter the museum.</p>
+      <p className="gate-copy">If <strong>{sentTo}</strong> is on the guest list, look for an email from us. Open the sign-in link in this browser to enter the museum.</p>
+      <p className="gate-copy gate-copy--small">If nothing arrives, check the address and your spam folder, then try again in a minute.</p>
       {formAlert}
       <div className="gate-actions">
         <button className="button button--outline" disabled={pending !== null || coolingDown} onClick={() => void send(sentTo)}>

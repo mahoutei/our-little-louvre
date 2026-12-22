@@ -8,7 +8,20 @@ export type AtriumFrame = {
   occupied: boolean;
 };
 
+export type RemovedPhoto = {
+  published: boolean;
+  id: string;
+  title: string;
+  thumbnailUrl: string;
+  expiresAt: string;
+  originalTarget: string;
+  originalLabel: string;
+};
+
+export type RestoreTarget = { id: string; label: string };
+
 export type ExhibitBase = {
+  updatedAt?: string;
   id: string;
   slug: string;
   origin: Origin;
@@ -93,6 +106,7 @@ export type NewExhibitInput = ExhibitFields & PhotoUpload & {
 
 export type ExhibitPatch = Partial<ExhibitFields> & {
   published?: boolean;
+  updatedAt?: string;
   replacement?: PhotoUpload;
 };
 

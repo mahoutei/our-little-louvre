@@ -15,7 +15,7 @@ type AuthContextValue = {
   member: MemberView | null;
   pauseMessage: string | null;
   accessError: string | null;
-  signIn: (email: string) => Promise<'sent' | 'not-allowed'>;
+  signIn: (email: string) => Promise<void>;
   verifyCode: (email: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
   token: () => Promise<string | null>;
@@ -142,26 +142,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshMember, session]);
 
-  const signIn = useCallback(async (email: string): Promise<'sent' | 'not-allowed'> => {
+  const signIn = useCallback(async (email: string) => {
     if (!supabase) throw new Error('The private entrance is not configured yet.');
     const normalized = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) throw new Error('Enter a complete email address.');
-
-    const allowed = await api.allowed(normalized);
-    setConfigured(allowed.configured);
-    if (!allowed.configured) throw new Error('The guest list has not been set up yet. Add OWNER_EMAIL and PARTNER_EMAIL.');
-    if (!allowed.allowed) return 'not-allowed';
 
     const returnTo = safeReturnTo(`${window.location.pathname}${window.location.search}`);
     if (window.location.pathname !== '/auth/callback') localStorage.setItem(RETURN_TO_KEY, returnTo);
 
     const { error } = await supabase.auth.signInWithOtp({
       email: normalized,
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback`, shouldCreateUser: true },
     });
     if (error?.status === 429) throw new Error('Too many requests. Wait a minute and try again.');
-    if (error) throw new Error('We couldn’t send the sign-in email. Try again in a moment.');
-    return 'sent';
+    if (error) throw new Error('We couldn’t request the sign-in email. Check your connection and try again in a moment.');
   }, []);
 
   const verifyCode = useCallback(async (email: string, code: string) => {

@@ -51,6 +51,7 @@ function wingExhibit(value: unknown, alleyIndex: number, seen: Set<string>): Win
     ...(optionalText(item.dateLabel, 'date') ? { dateLabel: optionalText(item.dateLabel, 'date') } : {}),
     ...(optionalDimension(item.width, 'width') ? { width: optionalDimension(item.width, 'width') } : {}),
     ...(optionalDimension(item.height, 'height') ? { height: optionalDimension(item.height, 'height') } : {}),
+    ...(item.updatedAt ? { updatedAt: text(item.updatedAt, 'version') } : {}),
     ...(optionalText(item.authorName, 'author') ? { authorName: optionalText(item.authorName, 'author') } : {}),
   };
 }

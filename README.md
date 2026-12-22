@@ -103,6 +103,10 @@ Choose **Private studio** from the walkthrough’s **Visit menu** or the photo b
 - **The New Wing** — edit the photo or its label, hide it from the visit, or remove it to free its frame. A hidden photo keeps its frame for later.
 - **The Gallery of Us** — edit, replace, or clear the photo in any original frame. Use **Add photo** to fill an empty frame.
 
+- **Recently removed** � either guest can recover a removed or replaced photograph for 30 days. Its empty original frame is preselected when available. Otherwise choose another empty frame. Permanent deletion requires confirmation. If another guest edits a photograph first, reload before trying again.
+
+Production runs cleanup daily at 03:20 UTC. Set a random server-only `CRON_SECRET` in Vercel Production before deploying. Opening Recently removed also runs cleanup, including on staging. Recovery stops at expiry even if file deletion must retry on the next sweep. Keep separate backups of the database and private bucket. Before launch, test an upload, replacement, restore into a different frame, and permanent deletion with disposable images.
+
 ### Keeping the surprise
 
 The owner can keep preparing the museum without spoiling it for the partner:
@@ -118,7 +122,7 @@ Set `PARTNER_PAUSED=1` in `.env.local` for local work, and in the hosting enviro
 
 A signed-in partner’s browser checks `/api/me` once a minute while the tab is active. The next successful check applies the pause setting.
 
-The API checks the session before returning the collection, the studio, or new signed photo URLs. Anyone holding a signed photo URL can use it until it expires, up to six hours from issuance. That expiry still applies after sign-out, a pause, or hiding the photo from the gallery. Treat signed URLs as private. Keep `public/content` limited to fictional demo material because Vercel serves those files directly. [Supabase signed URL documentation](https://supabase.com/docs/guides/storage/security/signing-keys)
+Sign-in requests use POST /api/auth/sign-in and give the same response for invited and unknown addresses. The visit and studio refresh signed photos after five hours while visible or on return. The API checks the session before returning the collection, the studio, or new signed photo URLs. Anyone holding a signed photo URL can use it until it expires, up to six hours from issuance. That expiry still applies after sign-out, a pause, or hiding the photo from the gallery. Treat signed URLs as private. Keep `public/content` limited to fictional demo material because Vercel serves those files directly. [Supabase signed URL documentation](https://supabase.com/docs/guides/storage/security/signing-keys)
 
 ## Checks
 

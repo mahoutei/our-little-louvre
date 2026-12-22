@@ -5,6 +5,8 @@ import type {
   LetterView,
   MemberView,
   NewExhibitInput,
+  RemovedPhoto,
+  RestoreTarget,
   SessionView,
   StudioData,
   WingSlot,
@@ -58,8 +60,6 @@ async function request<T>(path: string, { token, method = 'GET', body, signal }:
 }
 
 export const api = {
-  allowed: (email: string) =>
-    request<{ allowed: boolean; configured: boolean }>(`/auth/allowed?email=${encodeURIComponent(email)}`),
   async me(token: string, signal?: AbortSignal) {
     const controller = new AbortController();
     const abort = () => controller.abort();
@@ -89,8 +89,13 @@ export const api = {
     request<{ collection: Collection; slot: WingSlot }>(`/exhibits${view ? '?view=gallery' : ''}`, { token, method: 'POST', body: input }),
   updateExhibit: (token: string, id: string, patch: ExhibitPatch, view?: 'gallery') =>
     request<{ collection: Collection }>(`/exhibits/${encodeURIComponent(id)}${view ? '?view=gallery' : ''}`, { token, method: 'PATCH', body: patch }),
-  deleteExhibit: (token: string, id: string, view?: 'gallery') =>
-    request<{ collection: Collection }>(`/exhibits/${encodeURIComponent(id)}${view ? '?view=gallery' : ''}`, { token, method: 'DELETE' }),
+  deleteExhibit: (token: string, id: string, view?: 'gallery', updatedAt?: string) =>
+    request<{ collection: Collection }>(`/exhibits/${encodeURIComponent(id)}${view ? '?view=gallery' : ''}`, { token, method: 'DELETE', body: { updatedAt } }),
+  removed: (token: string) => request<{ photos: RemovedPhoto[]; targets: RestoreTarget[] }>('/removed', { token }),
+  restore: (token: string, id: string, target: string) =>
+    request<{ collection: Collection }>(`/removed/${encodeURIComponent(id)}/restore`, { token, method: 'POST', body: { target } }),
+  purge: (token: string, id: string) =>
+    request<{ collection: Collection }>(`/removed/${encodeURIComponent(id)}`, { token, method: 'DELETE' }),
   updateAtriumFrame: (token: string, slotIndex: number, style: AtriumFrameStyle | null) =>
     request<{ collection: Collection }>(`/atrium-frames/${slotIndex}?view=gallery`, { token, method: 'PATCH', body: { style } }),
   saveLetter: (token: string, letter: { title: string; paragraphs: string[]; updatedAt: string }) =>

@@ -19,8 +19,15 @@ async function mockSignIn(page: Page) {
   let challenge = '';
   await page.route(`${museum}/api/**`, async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/api/auth/allowed') {
-      return route.fulfill({ json: { configured: true, allowed: url.searchParams.get('email') === guest.email } });
+    if (url.pathname === '/api/auth/sign-in') {
+      expect(route.request().method()).toBe('POST');
+      expect(url.search).toBe('');
+      const body = route.request().postDataJSON();
+      expect(body.code_challenge_method).toBe('s256');
+      challenge = body.code_challenge;
+      expect(challenge).toBeTruthy();
+      if (body.email === guest.email) requests.emails++;
+      return route.fulfill({ status: 202, json: {} });
     }
     expect(route.request().headers().authorization).toBe(`Bearer ${session.access_token}`);
     if (url.pathname === '/api/me') return route.fulfill({ json: memberView });
@@ -39,15 +46,6 @@ async function mockSignIn(page: Page) {
     if (request.method() === 'OPTIONS') {
       return route.fulfill({ status: 204, headers: { ...headers, 'access-control-allow-methods': 'POST',
         'access-control-allow-headers': request.headers()['access-control-request-headers'] ?? 'content-type' } });
-    }
-    if (url.pathname === '/auth/v1/otp') {
-      const body = request.postDataJSON();
-      expect(body).toMatchObject({ email: guest.email, code_challenge_method: 's256' });
-      expect(url.searchParams.get('redirect_to')).toBe(callback);
-      challenge = body.code_challenge;
-      expect(challenge).toBeTruthy();
-      requests.emails++;
-      return route.fulfill({ headers, json: {} });
     }
     if (url.pathname === '/auth/v1/verify' && request.method() === 'GET') {
       expect(url.searchParams.get('token')).toBe('fixture-token');
@@ -82,8 +80,9 @@ test('an invited guest can resend an expired code and open the museum in the sam
   const send = page.getByRole('button', { name: 'Send my sign-in link' });
   await email.fill('uninvited@example.invalid');
   await send.click();
-  await expect(page.getByRole('alert')).toContainText('email address on your invitation');
+  await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
   expect(requests.emails).toBe(0);
+  await page.getByRole('button', { name: 'Change email' }).click();
 
   await email.fill(guest.email);
   await send.click();
@@ -106,7 +105,8 @@ test('an invited guest can resend an expired code and open the museum in the sam
   await expect(code).toHaveValue('');
   await code.fill('0 1 2 3 4 5');
   await open.click();
-  await expect(page.getByRole('button', { name: 'Skip opening' })).toBeVisible();
+  // The first authenticated visit loads the walkthrough modules from a cold Vite server.
+  await expect(page.getByRole('button', { name: 'Skip opening' })).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveURL(`${museum}/`);
   expect(requests).toEqual({ emails: 2, codes: 2, confirmations: 0, exchanges: 0 });
 });

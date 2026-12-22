@@ -29,9 +29,10 @@ export function parseManifest(data: unknown, source: 'sample' | 'private' = 'sam
     throw new Error(`The collection must contain ${minimum}–12 exhibits.`);
   }
   const exhibits = manifest.exhibits.map((item): Exhibit => {
-    const { id, anchor, title, caption, alt, thumbnailUrl, imageUrl, dateLabel, published } = record(item);
+    const { id, anchor, title, caption, alt, thumbnailUrl, imageUrl, dateLabel, published, updatedAt } = record(item);
     const exhibitId = requiredText(id, 'exhibit ID');
     return {
+      ...(updatedAt ? { updatedAt: requiredText(updatedAt, 'version') } : {}),
       id: exhibitId,
       slug: exhibitId,
       origin: 'ORIGINAL',

@@ -38,6 +38,12 @@
     "react-dom": "^19.2.0",
     "three": "^0.180.0"
   },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "^8.0.3",
+      "effect": "^3.22.1"
+    }
+  },
   "devDependencies": {
     "@gltf-transform/core": "^4.2.0",
     "@gltf-transform/extensions": "^4.2.0",

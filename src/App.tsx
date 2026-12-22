@@ -1,3 +1,4 @@
+import { useCollectionRefresh } from './exhibits/useCollectionRefresh';
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { preload } from 'react-dom';
@@ -211,6 +212,10 @@ export function App() {
       return exhibit ? { ...current, exhibit } : undefined;
     });
   }
+  useCollectionRefresh(demo ? undefined : collection, async () => {
+    const token = await getToken();
+    if (token) return parseCollection((await api.collection(token)).collection);
+  }, applyCollectionChange);
   const unlockDoor = useCallback(() => {
     if (unlockRequested.current) return;
     unlockRequested.current = true;
@@ -263,6 +268,7 @@ export function App() {
             }}><Icon name="reset" /> Reset view</button>
             {soundControl}
             {!demo && <a className="masthead-link" href="/studio">Private studio</a>}
+            {!demo && <button className="masthead-link" type="button" onClick={() => void auth.signOut()}>Sign out</button>}
           </nav>
         </div> : <nav className="masthead-actions" aria-label="Museum">
           <button className="masthead-link" onClick={() => showView(returnFromPhotos.current)}><Icon name="back" /> {returnFromPhotos.current === 'museum' ? 'Back to museum' : 'Back to invitation'}</button>

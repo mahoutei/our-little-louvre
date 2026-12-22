@@ -53,9 +53,11 @@ let hardeningFailed = false;
 for (const statement of [
   'ALTER TABLE "Member" ENABLE ROW LEVEL SECURITY',
   'ALTER TABLE "Exhibit" ENABLE ROW LEVEL SECURITY',
+  'ALTER TABLE "RemovedPhoto" ENABLE ROW LEVEL SECURITY',
+  'ALTER TABLE "AtriumFrame" ENABLE ROW LEVEL SECURITY',
   'ALTER TABLE "DiscardedUpload" ENABLE ROW LEVEL SECURITY',
   'ALTER TABLE "Letter" ENABLE ROW LEVEL SECURITY',
-  'REVOKE ALL ON TABLE "Member", "Exhibit", "DiscardedUpload", "Letter", "_prisma_migrations" FROM anon, authenticated',
+  'REVOKE ALL ON TABLE "Member", "Exhibit", "AtriumFrame", "RemovedPhoto", "DiscardedUpload", "Letter", "_prisma_migrations" FROM anon, authenticated',
   'REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated',
 ]) {
   try {

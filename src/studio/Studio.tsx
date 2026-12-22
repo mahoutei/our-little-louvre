@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCollectionRefresh } from '../exhibits/useCollectionRefresh';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LIMITS } from '../../shared/config';
-import type { Collection, ExhibitBase, ExhibitPatch, LetterView, MemberView, StudioData } from '../../shared/types';
+import type { Collection, ExhibitBase, ExhibitPatch, LetterView, MemberView, RemovedPhoto, RestoreTarget, StudioData } from '../../shared/types';
 import { api, ApiError } from '../api/client';
 import { demoCollection } from '../api/demo';
 import { useAuth } from '../auth/AuthProvider';
@@ -91,6 +92,35 @@ function LetterEditor({ letter, readOnly, busy, onSave }: {
   </form>;
 }
 
+function RemovedRow({ photo, targets, busy, onAction }: {
+  photo: RemovedPhoto;
+  targets: RestoreTarget[];
+  busy: boolean;
+  onAction: (target?: string) => void;
+}) {
+  const [target, setTarget] = useState(targets.some(frame => frame.id === photo.originalTarget) ? photo.originalTarget : '');
+  return <li className="studio-item">
+    <img className="studio-thumb" src={photo.thumbnailUrl} alt="" loading="lazy" />
+    <div className="studio-item-copy">
+      <p className="studio-item-where">{photo.originalLabel}</p>
+      <h3>{photo.title}</h3>
+      <p>Available until {new Date(photo.expiresAt).toLocaleString()}</p>
+      <Field id={`restore-${photo.id}`} label="Restore to">
+        <select id={`restore-${photo.id}`} value={target} disabled={busy || !targets.length} onChange={event => setTarget(event.target.value)}>
+          <option value="">{targets.length ? 'Choose an empty frame' : 'No empty frames'}</option>
+          {targets.map(frame => <option key={frame.id} value={frame.id}>{frame.label}</option>)}
+        </select>
+      </Field>
+    </div>
+    <div className="studio-item-actions">
+      <button className="button button--outline" disabled={busy || !target} onClick={() => onAction(target)}>Restore</button>
+      <button className="studio-text-button" disabled={busy} onClick={() => {
+        if (window.confirm(`Permanently delete “${photo.title}”? This cannot be undone.`)) onAction();
+      }}>Delete permanently</button>
+    </div>
+  </li>;
+}
+
 export function Studio() {
   const auth = useAuth();
   const { demo, token: getToken, updateMember, signOut } = auth;
@@ -99,8 +129,11 @@ export function Studio() {
   const [loadError, setLoadError] = useState<string>();
   const [notice, setNotice] = useState<Notice>(null);
   const [uploading, setUploading] = useState(false);
-  const [editingId, setEditingId] = useState<string>();
-  const [confirmId, setConfirmId] = useState<string>();
+  const [draft, setDraft] = useState<ExhibitBase>();
+  const [confirm, setConfirm] = useState<ExhibitBase>();
+  const [showRemoved, setShowRemoved] = useState(false);
+  const [removed, setRemoved] = useState<{ photos: RemovedPhoto[]; targets: RestoreTarget[] }>();
+  const [removedNotice, setRemovedNotice] = useState<Notice>(null);
   const [busyId, setBusyId] = useState<string>();
   const [savingLetter, setSavingLetter] = useState(false);
   const [savingName, setSavingName] = useState(false);
@@ -133,6 +166,50 @@ export function Studio() {
   }, [demo, getToken]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const snapshot = data?.collection.manifest;
+  useCollectionRefresh(demo ? undefined : snapshot, async () => {
+    const token = await getToken();
+    if (token) return parseCollection((await api.studio(token)).collection);
+  }, collection => {
+    setData(current => current && current.collection.manifest === snapshot
+      ? { ...current, collection: { ...collection, member: current.collection.member }, stats: statsOf(collection) }
+      : current);
+  });
+
+  useEffect(() => {
+    if (!showRemoved || demo) return;
+    let active = true;
+    setRemoved(undefined);
+    async function readRemoved() {
+      try {
+        const token = await getToken();
+        if (!token) throw new Error('Your key has expired. Reload the page and sign in again.');
+        const result = await api.removed(token);
+        if (active) setRemoved(result);
+      } catch (error) {
+        if (active) setRemovedNotice({ tone: 'bad', text: messageOf(error) });
+      }
+    }
+    void readRemoved();
+    return () => { active = false; };
+  }, [showRemoved, snapshot, demo, getToken]);
+
+  async function recover(id: string, target?: string) {
+    setBusyId(id);
+    setRemovedNotice(null);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error('Your key has expired. Reload the page and sign in again.');
+      const result = target ? await api.restore(token, id, target) : await api.purge(token, id);
+      applyCollection(parseCollection(result.collection));
+      setRemovedNotice({ tone: 'good', text: target ? 'The photograph has been restored.' : 'The photograph was permanently deleted.' });
+    } catch (error) {
+      setRemovedNotice({ tone: 'bad', text: messageOf(error) });
+    } finally {
+      setBusyId(undefined);
+    }
+  }
 
   function applyCollection(collection: Collection) {
     setData((current) => current ? { ...current, collection, stats: statsOf(collection) } : current);
@@ -172,8 +249,11 @@ export function Studio() {
       const token = await getToken();
       if (!token) throw new Error('Your key has expired. Reload the page and sign in again.');
       applyCollection(await savePhoto(token, id, patch, photo));
-      setEditingId(undefined);
-      setNotice({ tone: 'good', exhibitId: id, text: photo ? 'The new photograph is in the same frame.' : 'The label has been updated.' });
+      setDraft(undefined);
+      const replaced = photo && (draft?.published || draft?.origin === 'WING');
+      setNotice({ tone: 'good', exhibitId: id, text: replaced
+        ? 'The previous photograph is in Recently removed for 30 days.'
+        : photo ? 'The photograph is in place.' : 'The label has been updated.' });
     } catch (error) {
       setNotice({ tone: 'bad', exhibitId: id, text: error instanceof ApiError && error.fields ? Object.values(error.fields).join(' ') : messageOf(error) });
     } finally {
@@ -188,13 +268,11 @@ export function Studio() {
     try {
       const token = await getToken();
       if (!token) throw new Error('Your key has expired. Reload the page and sign in again.');
-      const result = await api.deleteExhibit(token, exhibit.id);
+      const result = await api.deleteExhibit(token, exhibit.id, undefined, exhibit.updatedAt);
       applyCollection(parseCollection(result.collection));
-      setConfirmId(undefined);
-      setEditingId(undefined);
-      setNotice({ tone: 'good', exhibitId: exhibit.origin === 'ORIGINAL' ? exhibit.id : undefined, text: exhibit.origin === 'ORIGINAL'
-        ? 'The photograph has been taken down. You can add a replacement to this frame in Private studio.'
-        : 'The photograph has been taken down. Its frame is ready for the next one.' });
+      setConfirm(undefined);
+      setNotice({ tone: 'good', exhibitId: exhibit.origin === 'ORIGINAL' ? exhibit.id : undefined,
+        text: 'You can restore this photograph from Recently removed for 30 days.' });
     } catch (error) {
       setNotice({ tone: 'bad', exhibitId: exhibit.id, text: messageOf(error) });
     } finally {
@@ -203,7 +281,7 @@ export function Studio() {
   }
 
   function exhibitRow(exhibit: ExhibitBase, location: string) {
-    const editing = editingId === exhibit.id;
+    const editing = draft?.id === exhibit.id;
     const empty = exhibit.origin === 'ORIGINAL' && !exhibit.published;
     const busy = busyId === exhibit.id;
     return <li key={exhibit.id} className="studio-item">
@@ -216,18 +294,18 @@ export function Studio() {
       </div>
       {!demo && <div className="studio-item-actions">
         <button className="button button--outline" type="button" disabled={savingCollection}
-          onClick={() => { setEditingId(editing ? undefined : exhibit.id); setConfirmId(undefined); }}>
+          onClick={() => { setDraft(editing ? undefined : exhibit); setConfirm(undefined); }}>
           {editing ? 'Close' : empty ? 'Add photo' : 'Edit photo'}
         </button>
-        {!empty && (confirmId === exhibit.id ? <>
+        {!empty && (confirm?.id === exhibit.id ? <>
           <button className="button button--danger" type="button" disabled={savingCollection}
-            onClick={() => void remove(exhibit)}>{busy ? 'Taking down…' : 'Remove it'}</button>
-          <button className="studio-text-button" type="button" disabled={savingCollection} onClick={() => setConfirmId(undefined)}>Keep it</button>
+            onClick={() => void remove(confirm)}>{busy ? 'Taking down…' : 'Remove it'}</button>
+          <button className="studio-text-button" type="button" disabled={savingCollection} onClick={() => setConfirm(undefined)}>Keep it</button>
         </> : <button className="studio-text-button" type="button" disabled={savingCollection}
-          onClick={() => { setConfirmId(exhibit.id); setEditingId(undefined); }}>Remove</button>)}
+          onClick={() => { setConfirm(exhibit); setDraft(undefined); }}>Remove</button>)}
       </div>}
-      {editing && <ExhibitEditor exhibit={exhibit} busy={savingCollection} onCancel={() => setEditingId(undefined)}
-        onSave={(patch, photo) => saveExhibit(exhibit.id, patch, photo)} />}
+      {editing && <ExhibitEditor exhibit={draft} busy={savingCollection} onCancel={() => setDraft(undefined)}
+        onSave={(patch, photo) => saveExhibit(exhibit.id, { ...patch, updatedAt: draft.updatedAt }, photo)} />}
       {notice?.exhibitId === exhibit.id && <p className={`studio-notice studio-notice--row studio-notice--${notice.tone}`}
         role={notice.tone === 'bad' ? 'alert' : 'status'}>{notice.text}</p>}
     </li>;
@@ -287,6 +365,7 @@ export function Studio() {
 
   const collection = data.collection;
   const wingPhotos = collection.wing.alleys.flatMap((alley) => alley.exhibits);
+  const removedDraft = draft?.origin === 'WING' && !wingPhotos.some(photo => photo.id === draft.id) ? draft : undefined;
   const originals = collection.manifest.exhibits;
   const member = collection.member;
 
@@ -347,6 +426,19 @@ export function Studio() {
           : <NameForm member={member} busy={savingName} onSave={saveName} />}
       </section>
 
+      {!demo && <section className="studio-panel studio-collection" aria-labelledby="studio-removed-heading">
+        <details onToggle={event => { setShowRemoved(event.currentTarget.open); setRemovedNotice(null); }}>
+          <summary id="studio-removed-heading">Recently removed</summary>
+          <p className="studio-hint">Removed and replaced photographs can be restored to an empty frame for 30 days.</p>
+          {removedNotice && <p className={`studio-notice studio-notice--${removedNotice.tone}`} role={removedNotice.tone === 'bad' ? 'alert' : 'status'}>{removedNotice.text}</p>}
+          {removed ? removed.photos.length ? <ul className="studio-list">
+            {removed.photos.map(photo => <RemovedRow key={photo.id} photo={photo} targets={removed.targets}
+              busy={savingCollection} onAction={target => void recover(photo.id, target)} />)}
+          </ul> : <p className="studio-empty">No recently removed photographs.</p>
+            : !removedNotice && <p role="status">Loading photographs…</p>}
+        </details>
+      </section>}
+
       <section className="studio-panel studio-collection" aria-labelledby="studio-wing-heading">
         <div className="studio-panel-heading studio-panel-heading--row">
           <div>
@@ -355,9 +447,10 @@ export function Studio() {
             <p>{collection.wing.total} photograph{collection.wing.total === 1 ? '' : 's'} hung across {data.stats.alleys || 0} room{data.stats.alleys === 1 ? '' : 's'}, {data.stats.capacity} frames in each.</p>
           </div>
         </div>
-        {wingPhotos.length ? <ul className="studio-list">
-          {wingPhotos.map((exhibit) => exhibitRow(exhibit,
-            `${wingRoomLabel(exhibit.alleyIndex)} · Frame ${exhibit.slotIndex + 1}${exhibit.published ? '' : ' · hidden'}`))}
+        {wingPhotos.length || removedDraft ? <ul className="studio-list">
+          {[...wingPhotos.map((exhibit) => exhibitRow(exhibit,
+            `${wingRoomLabel(exhibit.alleyIndex)} · Frame ${exhibit.slotIndex + 1}${exhibit.published ? '' : ' · hidden'}`)),
+            removedDraft && exhibitRow(removedDraft, 'Removed while you were editing')]}
         </ul> : <p className="studio-empty">The New Wing is waiting for its first photograph. It will hang in the Atrium.</p>}
       </section>
 

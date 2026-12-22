@@ -70,6 +70,30 @@ model Exhibit {
 
 model DiscardedUpload {
   path String @id
+  cleanedAt DateTime?
+  attemptedAt DateTime?
+}
+
+model RemovedPhoto {
+  id String @id @default(cuid())
+  originalId String
+  origin Origin
+  title String
+  caption String
+  alt String
+  dateLabel String?
+  imagePath String
+  thumbPath String
+  width Int?
+  height Int?
+  published Boolean
+  sortOrder Int
+  alleyIndex Int?
+  slotIndex Int?
+  authorId String?
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 model Letter {

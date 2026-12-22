@@ -24,7 +24,7 @@ const PLACEHOLDER = '/museum-placeholder.svg';
 
 export const isPrivatePhotoPath = (path: string) => Boolean(path && !path.startsWith('/'));
 
-async function signedUrls(paths: string[]): Promise<Map<string, string>> {
+export async function signedUrls(paths: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(paths.filter(Boolean))];
   const urls = new Map<string, string>();
   for (let index = 0; index < unique.length; index += 50) {
@@ -47,6 +47,7 @@ function baseView(exhibit: DbExhibitWithAuthor, urls: Map<string, string>): Exhi
   const display = (path: string) => isPrivatePhotoPath(path) ? urls.get(path) ?? PLACEHOLDER : path || PLACEHOLDER;
   return {
     id: exhibit.id,
+    updatedAt: exhibit.updatedAt.toISOString(),
     slug: exhibit.slug,
     origin: exhibit.origin,
     title: exhibit.title,
@@ -167,5 +168,5 @@ export async function removeStoragePaths(paths: string[]): Promise<void> {
   const clean = paths.filter(Boolean);
   if (!clean.length) return;
   const { error } = await supabaseAdmin().storage.from(STORAGE_BUCKET).remove(clean);
-  if (error) console.error('Could not remove exhibit files.', error);
+  if (error) throw error;
 }

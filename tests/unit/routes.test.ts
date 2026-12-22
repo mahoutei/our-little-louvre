@@ -29,6 +29,12 @@ const state = vi.hoisted(() => ({
   letterCreate: vi.fn(),
   transaction: vi.fn(),
   executeRaw: vi.fn(),
+  archive: vi.fn(),
+  archived: vi.fn(),
+  expired: vi.fn(),
+  pending: vi.fn(),
+  cleaned: vi.fn(),
+  deletedSnapshot: vi.fn(),
   discardPaths: vi.fn(),
   findDiscardedPath: vi.fn(),
   list: vi.fn(),
@@ -63,6 +69,7 @@ vi.mock('../../server/env', () => ({
 
 vi.mock('../../server/prisma', () => ({
   prisma: {
+    discardedUpload: { updateMany: state.cleaned },
     member: { findUnique: state.findUnique, upsert: state.upsert },
     exhibit: {
       findUnique: state.exhibitFindUnique,
@@ -100,6 +107,35 @@ vi.mock('../../server/supabase', () => ({
 import { app } from '../../server/app';
 import vercelFunction from '../../api';
 
+it('keeps the guest list private and sends only invited addresses a PKCE email', async () => {
+  const send = vi.fn<typeof fetch>().mockRejectedValue(new Error('provider unavailable'));
+  vi.stubGlobal('fetch', send);
+  vi.stubEnv('VERCEL_ENV', 'production');
+  const challenge = 'a'.repeat(43);
+  try {
+    expect((await app.request('/api/auth/allowed?email=owner@example.com')).status).toBe(404);
+    for (const email of ['other@example.com', ' OWNER@example.com ']) {
+      const response = await app.request('https://evil.example/api/auth/sign-in', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, code_challenge: challenge, code_challenge_method: 's256', redirect_to: 'https://evil.example' }),
+      });
+      expect(response.status).toBe(202);
+      expect(await response.json()).toEqual({});
+      if (email === 'other@example.com') expect(send).not.toHaveBeenCalled();
+    }
+    expect(send).toHaveBeenCalledTimes(1);
+    const [url, options] = send.mock.calls[0];
+    expect(new URL(String(url)).searchParams.get('redirect_to')).toBe('https://our-little-louvre.vercel.app/auth/callback');
+    expect(JSON.parse(String(options?.body))).toEqual({
+      email: 'owner@example.com', code_challenge: challenge, code_challenge_method: 's256', create_user: true,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
 it('dispatches nested API requests through the Vercel Web handler', async () => {
   const response = await vercelFunction.fetch(
     new Request('https://museum.example/api/uploads/discard', { method: 'POST' }),
@@ -118,6 +154,7 @@ const base = '00000000-0000-0000-0000-000000000000';
 const imagePath = `auth-1/${base}-full.webp`;
 const thumbPath = `auth-1/${base}-thumb.webp`;
 const newExhibit = { imagePath, thumbPath, title: 'A memory', caption: 'A day.', alt: 'Two cups' };
+const version = state.member.updatedAt.toISOString();
 const hungExhibit = {
   ...newExhibit,
   id: 'exhibit-1',
@@ -155,7 +192,8 @@ const transactionClient = {
     delete: state.exhibitDelete,
   },
   atriumFrame: { findMany: state.atriumFrameFindMany, upsert: state.atriumFrameUpsert },
-  discardedUpload: { createMany: state.discardPaths, findFirst: state.findDiscardedPath },
+  removedPhoto: { deleteMany: state.expired, create: state.archive, findMany: state.archived, findUnique: state.archived, delete: state.deletedSnapshot },
+  discardedUpload: { findMany: state.pending, updateMany: vi.fn(), createMany: state.discardPaths, findFirst: state.findDiscardedPath },
 };
 
 describe('private routes', () => {
@@ -170,6 +208,7 @@ describe('private routes', () => {
     state.exhibitFindMany.mockResolvedValue([]);
     state.atriumFrameFindMany.mockResolvedValue([]);
     state.transaction.mockImplementation(async (run) => run(transactionClient));
+    state.archived.mockResolvedValue([]);
     state.discardPaths.mockResolvedValue({ count: 2 });
     state.findDiscardedPath.mockResolvedValue(null);
     state.createSignedUrls.mockResolvedValue({ data: [], error: null });
@@ -222,7 +261,7 @@ describe('private routes', () => {
 
   it.each([
     ['discarding an upload', '/api/uploads/discard', json({ paths: [imagePath] })],
-    ['deleting an exhibit', '/api/exhibits/exhibit-1', { method: 'DELETE', headers: auth }],
+    ['permanently deleting a snapshot', '/api/removed/r1', {method: 'DELETE', headers: auth}],
   ])('rejects a create while storage removal is pending after %s', async (_operation, path, request) => {
     state.exhibitFindUnique.mockResolvedValue(hungExhibit);
     state.exhibitFindMany.mockImplementation(async ({ where }) =>
@@ -232,6 +271,7 @@ describe('private routes', () => {
       data: [{ name: `${base}-full.webp` }, { name: `${base}-thumb.webp` }],
       error: null,
     });
+    if (path.includes('/removed/')) state.archived.mockResolvedValueOnce(hungExhibit);
     const discarded = new Set<string>();
     let committed = false;
     state.discardPaths.mockImplementation(async ({ data }: { data: { path: string }[] }) => {
@@ -402,7 +442,7 @@ describe('private routes', () => {
     state.exhibitFindMany.mockImplementation(async ({ where }) =>
       where.origin === 'ORIGINAL' ? originals : [survivor]
     );
-    const response = await app.request('/api/exhibits/exhibit-1', { method: 'DELETE', headers: auth });
+    const response = await app.request('/api/exhibits/exhibit-1', json({ updatedAt: version }, 'DELETE'));
     expect(response.status).toBe(200);
     expect(state.exhibitDelete).toHaveBeenCalledWith({ where: { id: 'exhibit-1' } });
     expect(state.remove).not.toHaveBeenCalled();
@@ -424,7 +464,7 @@ describe('private routes', () => {
     })), error: null });
 
     const response = await app.request(`/api/exhibits/${previous.id}`, json({
-      caption: 'A different evening.', replacement: { imagePath, thumbPath, width: 1200, height: 800 },
+      updatedAt: version, caption: 'A different evening.', replacement: { imagePath, thumbPath, width: 1200, height: 800 },
     }, 'PATCH'));
     expect(response.status).toBe(200);
     expect(saved).toMatchObject({ id: previous.id, anchor: previous.anchor, slotIndex: previous.slotIndex,
@@ -432,13 +472,13 @@ describe('private routes', () => {
     const { collection } = await response.json();
     const result = origin === 'ORIGINAL' ? collection.manifest.exhibits[0] : collection.wing.alleys[0].exhibits[0];
     expect(result.imageUrl).toBe(`https://test.supabase.co/signed/${imagePath}`);
-    if (origin === 'WING') expect(state.remove).toHaveBeenCalledWith([previous.imagePath, previous.thumbPath]);
-    else expect(state.remove).not.toHaveBeenCalled();
+    expect(state.archive).toHaveBeenCalledTimes(origin === 'WING' ? 1 : 0);
+    expect(state.remove).not.toHaveBeenCalled();
   });
 
   it('rejects a replacement owned by someone else and keeps the original', async () => {
     state.exhibitFindUnique.mockResolvedValue(originals[0]);
-    const response = await app.request('/api/exhibits/original-0', json({ replacement: {
+    const response = await app.request('/api/exhibits/original-0', json({ updatedAt: version, replacement: {
       imagePath: `other-1/${base}-full.webp`, thumbPath: `other-1/${base}-thumb.webp`,
     } }, 'PATCH'));
     expect(response.status).toBe(400);
@@ -449,7 +489,7 @@ describe('private routes', () => {
   it('keeps another frame intact when its upload is submitted as a replacement', async () => {
     state.exhibitFindUnique.mockResolvedValue(originals[0]);
     state.exhibitFindMany.mockResolvedValue([hungExhibit]);
-    const response = await app.request('/api/exhibits/original-0', json({ replacement: { imagePath, thumbPath } }, 'PATCH'));
+    const response = await app.request('/api/exhibits/original-0', json({ updatedAt: version, replacement: { imagePath, thumbPath } }, 'PATCH'));
     expect(response.status).toBe(409);
     expect(state.exhibitUpdate).not.toHaveBeenCalled();
     expect(state.remove).not.toHaveBeenCalled();
@@ -461,13 +501,13 @@ describe('private routes', () => {
     state.exhibitUpdate.mockImplementation(async ({ data }) => { saved = { ...saved, ...data }; return saved; });
     state.exhibitFindMany.mockImplementation(async ({ where }) => where.origin === 'ORIGINAL' ? [saved, ...originals.slice(1)] : []);
 
-    const deleted = await app.request('/api/exhibits/original-0', { method: 'DELETE', headers: auth });
+    const deleted = await app.request('/api/exhibits/original-0', json({ updatedAt: version }, 'DELETE'));
     expect(deleted.status).toBe(200);
     expect((await deleted.json()).collection.manifest.exhibits[0]).toMatchObject({ id: 'original-0', anchor: 'EXHIBIT_0', published: false });
     const visit = await app.request('/api/collection', { headers: auth });
     expect(visit.status).toBe(200);
     expect((await visit.json()).collection.manifest.exhibits.map(({ id }: { id: string }) => id)).not.toContain('original-0');
-    const gallery = await app.request('/api/exhibits/original-0?view=gallery', { method: 'DELETE', headers: auth });
+    const gallery = await app.request('/api/exhibits/original-0?view=gallery', json({ updatedAt: version }, 'DELETE'));
     expect(gallery.status).toBe(200);
     expect((await gallery.json()).collection.manifest.exhibits.map(({ id }: { id: string }) => id)).not.toContain('original-0');
     expect(state.exhibitDelete).not.toHaveBeenCalled();
@@ -485,15 +525,89 @@ describe('private routes', () => {
     expect(state.createSignedUrls).not.toHaveBeenCalled();
   });
 
-  it('reports a deleted exhibit when the subsequent storage removal fails', async () => {
+  it('keeps deleted photos for 30 days without deleting files', async () => {
     state.exhibitFindUnique.mockResolvedValue(hungExhibit);
     state.exhibitFindMany.mockImplementation(async ({ where }) =>
       where.origin === 'ORIGINAL' ? originals : []
     );
-    state.remove.mockRejectedValue(new Error('storage unavailable'));
-    const response = await app.request('/api/exhibits/exhibit-1', { method: 'DELETE', headers: auth });
+    const expiry = Date.now() + 30 * 86400000;
+    const response = await app.request('/api/exhibits/exhibit-1', json({ updatedAt: version }, 'DELETE'));
     expect(response.status).toBe(200);
     expect(state.exhibitDelete).toHaveBeenCalledWith({ where: { id: 'exhibit-1' } });
+    expect(state.remove).not.toHaveBeenCalled();
+    const snapshot = state.archive.mock.calls[0][0].data;
+    expect(snapshot).toMatchObject({ imagePath, thumbPath, title: hungExhibit.title, slotIndex: 2 });
+    expect(snapshot.expiresAt.getTime()).toBeGreaterThanOrEqual(expiry);
+    expect(snapshot.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 30 * 86400000);
+  });
+
+  it.each(['PATCH','DELETE'])('rejects stale photo changes for %s', async method => {
+    state.exhibitFindUnique.mockResolvedValue(hungExhibit);
+    const result = await app.request('/api/exhibits/exhibit-1', json({ updatedAt: 'old' }, method));
+    expect(result.status).toBe(409);
+    expect(state.exhibitUpdate).not.toHaveBeenCalled();
+    expect(state.exhibitDelete).not.toHaveBeenCalled();
+  });
+
+  it('requires membership for recovery and a separate secret for scheduled cleanup', async () => {
+    for (const path of ['/api/removed', '/api/maintenance/cleanup']) {
+      expect((await app.request(path)).status).toBe(401);
+    }
+    expect(state.transaction).not.toHaveBeenCalled();
+  });
+
+  it('expires snapshots and retries storage failures without deleting live or recoverable photos', async () => {
+    vi.stubEnv('CRON_SECRET', 'test-secret');
+    try {
+      const sweep = () => app.request('/api/maintenance/cleanup', { headers: { Authorization: 'Bearer test-secret' } });
+      const orphan = 'auth-1/orphan.webp';
+      state.pending.mockResolvedValue([imagePath, thumbPath, orphan].map(path => ({ path })));
+      state.exhibitFindMany.mockResolvedValue([{ imagePath }]);
+      state.archived.mockImplementation(async ({ where }) => where.OR ? [{ thumbPath }] : [])
+        .mockResolvedValueOnce([{ id: 'old', imagePath: orphan, thumbPath }]);
+      state.remove.mockResolvedValueOnce({ error: new Error('offline') });
+      expect((await sweep()).status).toBe(200);
+      expect(state.expired).toHaveBeenCalledWith({ where: { id: { in: ['old'] } } });
+      expect(state.cleaned).not.toHaveBeenCalled();
+      expect((await sweep()).status).toBe(200);
+      expect(state.remove.mock.calls).toEqual([[[orphan]], [[orphan]]]);
+      expect(state.cleaned).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('restores into an empty original but never overwrites an occupied frame', async () => {
+    const photo = { ...hungExhibit, expiresAt: new Date(Date.now() + 60000) };
+    state.archived.mockResolvedValueOnce(photo).mockResolvedValueOnce([]).mockResolvedValueOnce(photo);
+    state.exhibitFindMany.mockResolvedValueOnce(originals).mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ ...originals[0], imagePath: '' }]).mockResolvedValueOnce([])
+      .mockResolvedValueOnce(originals);
+    const restore = () => app.request('/api/removed/r1/restore', json({ target: 'original:original-0' }));
+    expect((await restore()).status).toBe(409);
+    expect((await restore()).status).toBe(200);
+    expect(state.exhibitUpdate).toHaveBeenCalledOnce();
+  });
+
+  it('recovers the photo into a chosen free frame and preserves the caption', async () => {
+    state.archived.mockResolvedValueOnce({ ...hungExhibit, expiresAt: new Date(Date.now() + 60000) });
+    state.exhibitFindMany.mockImplementation(async ({ where }) => where.origin === 'ORIGINAL' ? originals : []);
+    const result = await app.request('/api/removed/r1/restore', json({target:'wing:0:3'}));
+    expect(result.status).toBe(200);
+    expect(state.exhibitCreate).toHaveBeenCalledWith({data:expect.objectContaining({
+      slotIndex:3, alleyIndex:0, imagePath, thumbPath, caption: hungExhibit.caption,
+    })});
+    expect(state.deletedSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it('rejects an expired snapshot and protects unavailable frames', async () => {
+    state.archived.mockResolvedValueOnce({ ...hungExhibit, expiresAt: new Date(0) })
+      .mockResolvedValueOnce({ ...hungExhibit, expiresAt: new Date(Date.now() + 60000) });
+    state.atriumFrameFindMany.mockResolvedValue([{slotIndex:3,style:null}]);
+    const restore = () => app.request('/api/removed/r1/restore', json({target:'wing:0:3'}));
+    expect((await restore()).status).toBe(410);
+    expect((await restore()).status).toBe(409);
+    expect(state.deletedSnapshot).not.toHaveBeenCalled();
   });
 
   it('rejects a letter with too many paragraphs', async () => {

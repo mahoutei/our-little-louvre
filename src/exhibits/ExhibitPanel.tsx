@@ -29,6 +29,7 @@ export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, fo
   const [showLetter, setShowLetter] = useState(Boolean(startWithLetter || (letter && !exhibit.published)));
   const [failedImage, setFailedImage] = useState<{ full: string; fallback?: string }>();
   const imageSource = failedImage?.full === exhibit.imageUrl ? failedImage.fallback : exhibit.imageUrl;
+  const editVersion = useRef(exhibit.updatedAt);
   const [mode, setMode] = useState<'view' | 'edit' | 'remove'>('view');
   const [editor, setEditor] = useState<typeof import('./ExhibitEditor')>();
   const [busy, setBusy] = useState(false);
@@ -63,6 +64,7 @@ export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, fo
 
   function show(next: typeof mode) {
     setError(undefined);
+    if (next !== 'view') editVersion.current = exhibit.updatedAt;
     setMode(next);
   }
 
@@ -109,14 +111,14 @@ export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, fo
             <h2 id="exhibit-title" ref={title} tabIndex={-1}>{mode === 'edit' ? 'Edit photo' : 'Remove this photo?'}</h2>
             {mode === 'edit' ? editor ? (
               <editor.ExhibitEditor exhibit={exhibit} busy={busy} showVisibility={false} onCancel={() => show('view')}
-                onSave={(patch, photo) => changePhoto((token) => editor.savePhoto(token, exhibit.id, patch, photo, 'gallery'))} />
+                onSave={(patch, photo) => changePhoto((token) => editor.savePhoto(token, exhibit.id, { ...patch, updatedAt: editVersion.current }, photo, 'gallery'))} />
             ) : <p role="status">Opening the photo editor…</p> : <>
-              <p>{exhibit.title} will be taken down.{letter ? ' The final letter will still be available.' : ''}</p>
+              <p>{exhibit.title} will be taken down. You can restore it in Private studio for 30 days.{letter ? ' The final letter will still be available.' : ''}</p>
               <div className="button-row">
                 <button type="button" className="button button--outline" disabled={busy} onClick={() => show('view')}>Keep photo</button>
                 <button type="button" className="button button--danger" disabled={busy}
                   onClick={() => void changePhoto(async (token) => {
-                    const result = await api.deleteExhibit(token, exhibit.id, 'gallery');
+                    const result = await api.deleteExhibit(token, exhibit.id, 'gallery', editVersion.current);
                     return parseCollection(result.collection);
                   }, true)}>{busy ? 'Removing…' : 'Confirm removal'}</button>
               </div>
