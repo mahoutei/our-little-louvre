@@ -96,6 +96,12 @@ model RemovedPhoto {
   @@index([expiresAt])
 }
 
+model GalleryRoom {
+  index Int @id
+  name  String
+  theme Int
+}
+
 model Letter {
   id         String   @id @default(cuid())
   title      String   @default("A Letter for You")

@@ -1,0 +1,26 @@
+.visit-map {
+  position:absolute; left:var(--hud-left); top:calc(var(--scene-header-height) + var(--safe-top) + .65rem);
+  width:clamp(98px,10vw,134px); background:#101a1de0; color:#f8e6bc; border:1px solid #cfac72a8;
+  padding:6px; border-radius:5px; font: .82rem/1.2 var(--serif); box-shadow:0 4px 18px #120f093d;
+}
+.visit-map svg { display:block; width:100%; height:clamp(72px,12svh,125px); }
+.visit-map span,.visit-map strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.visit-map strong { color:#ffd48a; font-weight:400; }
+.visit-map b { display:inline-block; font: bold 16px sans-serif; }
+.museum-world:has(.visit-map) ~ .scene-caption { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+.map-book { margin:auto; width:min(94vw,430px); max-height:86svh; padding:18px; background:#142023; color:#f6e7cd; border:1px solid #a98c60; border-radius:9px; overscroll-behavior:contain; }
+.map-book::backdrop { background:#050909ab; }
+.map-book header,.map-book button { display:flex; align-items:center; gap:12px; }
+.map-book header { justify-content:space-between; }
+.map-book h2 { font:2rem var(--serif); }
+.map-book button { min-height:44px; background:transparent; color:inherit; padding:6px; border:none; text-align:left; overflow-wrap:anywhere; }
+.map-book > button { width:100%; border-top:1px solid #ebce9233; }
+.map-book button:hover,.map-book [aria-current] { background:#ffffff0d; color:#ffda8f; }
+.map-book small { margin-left:auto; white-space:nowrap; }
+.map-book b,.map-book p { color:#d8b982; }
+.map-book p { font-size:.85rem; margin:12px 0; }
+.map-scroll { overflow:auto; background:#10191b; }
+@media(max-height:500px) {
+  .visit-map { width:92px; top:calc(var(--scene-header-height) + var(--safe-top) + 3px); }
+  .visit-map svg { height:46px; }
+}

@@ -119,7 +119,7 @@ function OverflowRooms({ rooms, litRoom }: { rooms: readonly WingAlley[]; litRoo
 
   return <group position={[hall.halfWidth, 0, hall.salon.z]} rotation={[0, -Math.PI / 2, 0]}>
     {boxAt([0, 3.73, 0.102], [1.59, 0.355, 0.204], materials.deep)}
-    <Plaque text="More photos" position={[0, 3.73, 0.206]} width={1.57} height={0.335} />
+    <Plaque text={rooms[0].name ?? "More photos"} position={[0, 3.73, 0.206]} width={1.57} height={0.335} />
     <AimLight position={[0, 3.32, -0.8]} target={[0, 1.3, 1.5]} color="#fff0da" intensity={50} angle={0.72} distance={7} />
     {boxAt([0, -0.06, entryCenter], [WING.entryHalfWidth * 2, 0.12, WING.entryDepth], materials.stone)}
     {boxAt([0, WING.height, entryCenter], [WING.entryHalfWidth * 2, 0.2, WING.entryDepth], materials.ceiling)}
@@ -164,8 +164,8 @@ function OverflowRooms({ rooms, litRoom }: { rooms: readonly WingAlley[]; litRoo
           <Plaque text="End of the New Wing" position={[0, 3.37, end + 0.145]} width={2.4} height={0.4} />
         </group> : <group>
           {doorway(end, passage.center, passage.half)}
-          <Plaque text={`Room ${nextRoom.index + 1}`} position={[passage.center, 3.13, end + 0.145]} width={1.35} />
-          <Plaque text={`Room ${room.index + 1}`} position={[passage.center, 3.13, alleyStartZ(index + 1) - 0.145]} width={1.35} rotationY={Math.PI} />
+          <Plaque text={nextRoom.name ?? `Room ${nextRoom.index + 1}`} position={[passage.center, 3.13, end + 0.145]} width={1.35} />
+          <Plaque text={room.name ?? `Room ${room.index + 1}`} position={[passage.center, 3.13, alleyStartZ(index + 1) - 0.145]} width={1.35} rotationY={Math.PI} />
           {boxAt([passage.center, WING.height, end - WING.passageDepth / 2], [passage.half * 2, 0.2, WING.passageDepth], materials.ceiling)}
           {[-1, 1].map((side) => boxAt([passage.center + side * (passage.half + 0.13), WING.height / 2, end - WING.passageDepth / 2], [0.26, WING.height, WING.passageDepth], materials.plaster, side))}
           {boxAt([passage.center, -0.06, end - WING.passageDepth / 2], [passage.half * 2, 0.12, WING.passageDepth], materials.stone)}

@@ -69,6 +69,7 @@ vi.mock('../../server/env', () => ({
 
 vi.mock('../../server/prisma', () => ({
   prisma: {
+    galleryRoom: { findMany: async () => [] },
     discardedUpload: { updateMany: state.cleaned },
     member: { findUnique: state.findUnique, upsert: state.upsert },
     exhibit: {
@@ -201,6 +202,7 @@ const originals = Array.from({ length: 8 }, (_, index) => ({
   thumbPath: `/original-${index}-thumb.webp`,
 }));
 const transactionClient = {
+  galleryRoom: { findMany: async () => [], create: vi.fn(), upsert: vi.fn() },
   $executeRaw: state.executeRaw,
   exhibit: {
     findUnique: state.exhibitFindUnique,
@@ -231,6 +233,37 @@ describe('private routes', () => {
     state.findDiscardedPath.mockResolvedValue(null);
     state.createSignedUrls.mockResolvedValue({ data: [], error: null });
     state.letterFindFirst.mockResolvedValue(null);
+  });
+
+  it('protects room editing and rejects blank gallery names', async () => {
+    expect((await app.request('/api/galleries',{method:'POST'})).status).toBe(401);
+    expect((await app.request('/api/galleries',json({name:' '}))).status).toBe(400);
+  });
+
+  it('reserves a new room for a full travel gallery instead of filling the fountain', async () => {
+    state.exhibitFindMany.mockImplementation(async ({where})=> !where || where.origin==='ORIGINAL' ? originals : []);
+    state.list.mockResolvedValue({data:[{name:base+'-full.webp'},{name:base+'-thumb.webp'}],error:null});
+    const response = await app.request('/api/exhibits',json({...newExhibit,galleryIndex:-3}));
+    expect(response.status).toBe(200);
+    expect(state.exhibitCreate).toHaveBeenCalledWith({data:expect.objectContaining({alleyIndex:1,slotIndex:0})});
+    expect(transactionClient.galleryRoom.create).toHaveBeenCalledWith({data:{name:'Around the World · 2',index:1,theme:-3}});
+  });
+
+  it('swaps two photos with their captions without moving the original anchor', async () => {
+    state.exhibitFindMany.mockResolvedValueOnce([originals[0],hungExhibit]).mockResolvedValueOnce(originals).mockResolvedValueOnce([]);
+    const response = await app.request('/api/galleries/move',json({id:hungExhibit.id,updatedAt:version,
+      target:'original:original-0',targetVersion:version}));
+    expect(response.status).toBe(200);
+    expect(state.exhibitUpdate).toHaveBeenCalledWith(expect.objectContaining({where:{id:'original-0'},data:expect.objectContaining({imagePath})}));
+    expect(state.exhibitUpdate).toHaveBeenCalledWith(expect.objectContaining({where:{id:hungExhibit.id},data:expect.objectContaining({imagePath:originals[0].imagePath})}));
+    expect(state.archive).not.toHaveBeenCalled();
+  });
+
+  it('rejects a stale destination before making either change', async () => {
+    state.exhibitFindMany.mockResolvedValueOnce([originals[0],hungExhibit]);
+    const response = await app.request('/api/galleries/move',json({id:hungExhibit.id,updatedAt:version,target:'original:original-0'}));
+    expect(response.status).toBe(409);
+    expect(state.exhibitUpdate).not.toHaveBeenCalled();
   });
 
   it('tells the browser which pause message to show', async () => {

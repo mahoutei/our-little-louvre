@@ -90,7 +90,7 @@ export function parseCollection(data: unknown): Collection {
     if (new Set(exhibits.map(({ slotIndex }) => slotIndex)).size !== exhibits.length) {
       throw new Error('Two exhibits share a frame.');
     }
-    alleys.push({ index, remaining, exhibits });
+    alleys.push({ index, remaining, exhibits, ...(alley.name && typeof alley.name === 'string' ? { name: alley.name } : {}) });
   }
   alleys.sort((a, b) => a.index - b.index);
 
@@ -99,6 +99,11 @@ export function parseCollection(data: unknown): Collection {
   if (!Number.isInteger(total) || total !== counted) throw new Error('The New Wing count does not match its frames.');
 
   return {
+    ...(Array.isArray(root.galleries) && { galleries: root.galleries.map(value => {
+      const room = record(value);
+      if (!Number.isInteger(room.index) || !Number.isInteger(room.theme)) throw new Error('Invalid gallery.');
+      return { index: Number(room.index), theme: Number(room.theme), name: text(room.name,'gallery name') };
+    }) }),
     museum: { name: text(museum.name, 'museum name') },
     member: {
       id: text(member.id, 'member ID'),

@@ -15,7 +15,7 @@ export function requireVersion(existing: Exhibit, version: unknown) {
   }
 }
 
-function photoFields(photo: Exhibit | RemovedPhoto) {
+export function photoFields(photo: Exhibit | RemovedPhoto) {
   const { title, caption, alt, dateLabel, imagePath, thumbPath, width, height, authorId } = photo;
   return { title, caption, alt, dateLabel, imagePath, thumbPath, width, height, authorId };
 }

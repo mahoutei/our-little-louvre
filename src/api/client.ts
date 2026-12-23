@@ -73,6 +73,8 @@ export const api = {
       signal?.removeEventListener('abort', abort);
     }
   },
+  gallery: (token:string,action:'edit'|'move',body:Record<string,unknown>) =>
+    request<{collection:unknown}>(action==='move'?'/galleries/move':'/galleries',{token,method:'POST',body}),
   collection: (token: string) => request<{ collection: unknown }>('/collection', { token }),
   studio: (token: string) => request<Omit<StudioData, 'stats'>>('/studio', { token }),
   updateProfile: (token: string, name: string) =>

@@ -35,7 +35,7 @@ export function alleyCenterZ(index: number): number {
 export function visibleWingRooms(wing?: Wing, previousRooms?: readonly WingAlley[]): WingAlley[] {
   const rooms = (wing?.alleys ?? []).flatMap((alley) => {
     const exhibits = alley.exhibits.filter(({ published }) => published).sort((a, b) => a.slotIndex - b.slotIndex);
-    return exhibits.length ? [{ ...alley, exhibits }] : [];
+    return exhibits.length || (alley.index > 0 && alley.name) ? [{ ...alley, exhibits }] : [];
   }).sort((a, b) => a.index - b.index);
   if (!previousRooms?.length) return rooms;
 

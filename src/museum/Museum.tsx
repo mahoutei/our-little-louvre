@@ -24,7 +24,10 @@ import { useWingPlacements, WingArchitecture } from './Wing';
 import type { AtriumPlacement, WingPlacement } from './Wing';
 import { wingRoomAt, wingWalls } from './wingLayout';
 
+import { MapGuide, type MapHandle } from './MapGuide';
+
 type Props = {
+  galleries?: Collection['galleries'];
   room: Room; manifest?: Manifest; wingRooms: readonly WingAlley[];
   atriumFrames?: Collection['atriumFrames']; onOpenAtriumFrame?: (slotIndex: number) => void;
   revealing: boolean; onRevealEnd: () => void;
@@ -35,6 +38,7 @@ type Props = {
 
 type InspectTarget = DisplayExhibit | number;
 type RoomProps = Omit<Props, 'visible' | 'onOpen' | 'onOpenAtriumFrame'> & {
+  map: RefObject<MapHandle | null>;
   input: RefObject<WalkInput>; setTarget: (target?: InspectTarget) => void;
   target: RefObject<InspectTarget | undefined>; inspectTarget: (target: InspectTarget) => void; canManageFrames: boolean;
 };
@@ -61,7 +65,7 @@ const EMPTY_WING_FRAMES: WingPlacement[] = [];
 const EMPTY_ATRIUM: AtriumPlacement[] = [];
 const EMPTY_OVERFLOW_ROOMS: readonly WingAlley[] = [];
 
-function World({ room, input, active, revealing, onRevealEnd, reset, doorRequest, unlocking, onDoorProximity, onUnlock, target, setTarget, onReady, onDoorOpened, inspectTarget, canManageFrames, onFailure, frames = EMPTY_FRAMES, atrium = EMPTY_ATRIUM, wingFrames = EMPTY_WING_FRAMES, overflowRooms = EMPTY_OVERFLOW_ROOMS }: Omit<RoomProps, 'wingRooms'> & { frames?: FramePlacement[]; atrium?: AtriumPlacement[]; wingFrames?: WingPlacement[]; overflowRooms?: readonly WingAlley[] }) {
+function World({ room, map, input, active, revealing, onRevealEnd, reset, doorRequest, unlocking, onDoorProximity, onUnlock, target, setTarget, onReady, onDoorOpened, inspectTarget, canManageFrames, onFailure, frames = EMPTY_FRAMES, atrium = EMPTY_ATRIUM, wingFrames = EMPTY_WING_FRAMES, overflowRooms = EMPTY_OVERFLOW_ROOMS }: Omit<RoomProps, 'wingRooms'> & { frames?: FramePlacement[]; atrium?: AtriumPlacement[]; wingFrames?: WingPlacement[]; overflowRooms?: readonly WingAlley[] }) {
   const { camera, gl, size, invalidate } = useThree();
   const portrait = size.height > 0 ? Math.max(0, 1 - size.width / size.height) : 0;
   const { scene: building } = useGLTF(modelUrl(room), false);
@@ -216,6 +220,7 @@ function World({ room, input, active, revealing, onRevealEnd, reset, doorRequest
       return;
     }
 
+    map.current?.update(player);
     if (moving && state.clock.elapsedTime - lastTargetCheck.current < 0.08) return;
     lastTargetCheck.current = state.clock.elapsedTime;
     const nextSpotlitRoom = wingRoomAt(player, overflowRooms.length);
@@ -260,7 +265,11 @@ function World({ room, input, active, revealing, onRevealEnd, reset, doorRequest
 }
 
 export default function Museum(props: Props) {
-  const { active, visible, room, onOpen, onOpenAtriumFrame } = props;
+  const { visible, room, onOpen, onOpenAtriumFrame } = props;
+  const map = useRef<MapHandle>(null);
+  const annex = useMemo(()=>props.wingRooms.filter(r=>r.index>0).map(r=>r.index),[props.wingRooms]);
+  const [expanded,setExpanded] = useState(false);
+  const active = props.active && !expanded;
   const input = useRef<WalkInput>({ ...createInput(), lastDrag: -Infinity });
   const target = useRef<InspectTarget | undefined>(undefined);
   const exhibitTap = useRef<{ pointer: number; x: number; y: number; target: InspectTarget } | undefined>(undefined);
@@ -307,11 +316,13 @@ export default function Museum(props: Props) {
         }}
         onPointerMissed={(event) => { if ((event as PointerEvent).pointerType !== 'touch') mouseLook(); }} fallback="This browser does not support a canvas.">
         <Suspense fallback={null}>
-          <LoadedRoom key={room} {...props} input={input} target={target} setTarget={setTarget}
+          <LoadedRoom key={room} {...props} active={active} map={map} input={input} target={target} setTarget={setTarget}
             inspectTarget={inspectTarget} canManageFrames={Boolean(onOpenAtriumFrame)} />
         </Suspense>
       </Canvas>
     </div>
+    {room === 'gallery' && <MapGuide handle={map} visible={props.active} rooms={props.galleries}
+      annex={annex} onExpand={setExpanded} />}
     <TouchControls input={input} active={active} requestFrame={requestFrame} />
     {active && <>
       <div className={`reticle${focused !== undefined ? ' reticle--active' : ''}`} aria-hidden="true" />

@@ -52,6 +52,7 @@ export type Manifest = {
 };
 
 export type WingAlley = {
+  name?: string;
   index: number;
   /** Active frames without a photograph. */
   remaining: number;
@@ -79,6 +80,7 @@ export type SessionView = {
 };
 
 export type Collection = {
+  galleries?: import('./galleries').GalleryRoom[];
   museum: { name: string };
   member: MemberView;
   manifest: Manifest;
@@ -101,6 +103,7 @@ export type PhotoUpload = {
 };
 
 export type NewExhibitInput = ExhibitFields & PhotoUpload & {
+  galleryIndex?: number;
   atriumSlotIndex?: number;
 };
 

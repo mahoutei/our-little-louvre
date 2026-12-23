@@ -1,6 +1,8 @@
 import { useCollectionRefresh } from '../exhibits/useCollectionRefresh';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { GalleryPlanner } from './GalleryPlanner';
+import { areaForAnchor } from '../../shared/galleries';
 import { LIMITS } from '../../shared/config';
 import type { Collection, ExhibitBase, ExhibitPatch, LetterView, MemberView, RemovedPhoto, RestoreTarget, StudioData } from '../../shared/types';
 import { api, ApiError } from '../api/client';
@@ -225,6 +227,11 @@ export function Studio() {
       const { collection, slot } = await createPhoto(token, input);
       applyCollection(collection);
       input.reset();
+      const gallery = collection.galleries?.find(r=>r.index===slot.alleyIndex);
+      if (gallery) {
+        setNotice({tone:'good',text:(slot.newAlley?'New room opened. ':'')+gallery.name+' · Frame '+(slot.slotIndex+1)});
+        return;
+      }
       const spot = `${wingRoomLabel(slot.alleyIndex)}, frame ${slot.slotIndex + 1}`;
       setNotice({
         tone: 'good',
@@ -397,6 +404,8 @@ export function Studio() {
 
       {notice && !notice.exhibitId && <p className={`studio-notice studio-notice--${notice.tone}`} role={notice.tone === 'bad' ? 'alert' : 'status'}>{notice.text}</p>}
 
+      {!demo && collection.galleries && <GalleryPlanner collection={collection} apply={applyCollection} token={getToken}
+        busy={savingCollection || !!draft} setBusy={setBusyId} />}
       <div className="studio-columns">
         <section className="studio-panel" aria-labelledby="studio-upload-heading">
           <div className="studio-panel-heading">
@@ -404,7 +413,7 @@ export function Studio() {
             <h2 id="studio-upload-heading">Hang a memory</h2>
           </div>
           {demo ? <p className="studio-empty">Sign in with one of the two private addresses to add photographs.</p>
-            : <UploadForm busy={savingCollection} onSubmit={upload} />}
+            : <UploadForm collection={collection} busy={savingCollection} onSubmit={upload} />}
         </section>
 
         <section className="studio-panel" aria-labelledby="studio-letter-heading">
@@ -449,9 +458,9 @@ export function Studio() {
         </div>
         {wingPhotos.length || removedDraft ? <ul className="studio-list">
           {[...wingPhotos.map((exhibit) => exhibitRow(exhibit,
-            `${wingRoomLabel(exhibit.alleyIndex)} · Frame ${exhibit.slotIndex + 1}${exhibit.published ? '' : ' · hidden'}`)),
+            `${collection.galleries?.find(r=>r.index===exhibit.alleyIndex)?.name ?? wingRoomLabel(exhibit.alleyIndex)} · Frame ${exhibit.slotIndex + 1}${exhibit.published ? '' : ' · hidden'}`)),
             removedDraft && exhibitRow(removedDraft, 'Removed while you were editing')]}
-        </ul> : <p className="studio-empty">The New Wing is waiting for its first photograph. It will hang in the Atrium.</p>}
+        </ul> : <p className="studio-empty">{demo?'The New Wing is waiting for its first photograph.':'Choose a gallery above to hang your first photograph.'}</p>}
       </section>
 
       <section className="studio-panel studio-collection" aria-labelledby="studio-original-heading">
@@ -461,7 +470,12 @@ export function Studio() {
           <p>Edit the story, replace a photograph, or leave its frame empty for later.</p>
         </div>
         <ul className="studio-list">
-          {originals.map((exhibit, index) => exhibitRow(exhibit, `Original frame ${index + 1}${exhibit.published ? '' : ' · empty'}`))}
+          {originals.map((exhibit, index) => {
+            const area=areaForAnchor(exhibit.anchor);
+            const room=collection.galleries?.find(r=>r.index===area);
+            const number=room ? originals.slice(0,index+1).filter(p=>areaForAnchor(p.anchor)===area).length : index+1;
+            return exhibitRow(exhibit, (room?.name ?? 'Original')+' · Frame '+number+(exhibit.published?'':' · empty'));
+          })}
         </ul>
       </section>
     </main>

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
-import type { ExhibitFields } from '../../shared/types';
+import type { Collection, ExhibitFields } from '../../shared/types';
 import { fieldsFrom, validateExhibitFields } from '../../shared/validation';
 import { api } from '../api/client';
 import { Icon } from '../Icons';
@@ -11,21 +11,23 @@ import { Field, uploadPhoto, usePhotoDraft } from './ExhibitEditor';
 
 const EMPTY_FIELDS: ExhibitFields = { title: '', caption: '', alt: '', dateLabel: '' };
 
-export type UploadDraft = { fields: ExhibitFields; prepared: PreparedImage; reset: () => void };
+export type UploadDraft = { galleryIndex?: number; fields: ExhibitFields; prepared: PreparedImage; reset: () => void };
 
-export async function createPhoto(token: string, { fields, prepared }: UploadDraft, atriumSlotIndex?: number) {
+export async function createPhoto(token: string, { fields, prepared, galleryIndex }: UploadDraft, atriumSlotIndex?: number) {
   const photo = await uploadPhoto(token, prepared);
-  const result = await api.createExhibit(token, { ...fields, ...photo, atriumSlotIndex }, atriumSlotIndex === undefined ? undefined : 'gallery').catch(async (error: unknown) => {
+  const result = await api.createExhibit(token, { ...fields, ...photo, galleryIndex, atriumSlotIndex }, atriumSlotIndex === undefined ? undefined : 'gallery').catch(async (error: unknown) => {
     await api.discardUploads(token, [photo.imagePath, photo.thumbPath]).catch(() => undefined);
     throw error;
   });
   return { ...result, collection: parseCollection(result.collection) };
 }
 
-export default function UploadForm({ busy, onSubmit }: {
+export default function UploadForm({ busy, onSubmit, collection }: {
+  collection?: Collection;
   busy: boolean;
   onSubmit: (input: UploadDraft) => Promise<void>;
 }) {
+  const [destination,setDestination] = useState('');
   const photo = usePhotoDraft();
   const { prepared, preview, preparing } = photo;
   const [fields, setFields] = useState<ExhibitFields>(EMPTY_FIELDS);
@@ -58,10 +60,20 @@ export default function UploadForm({ busy, onSubmit }: {
       return;
     }
     setErrors({});
-    void onSubmit({ fields: next, prepared, reset });
+    if (collection?.galleries && !destination) { setErrors({gallery:'Choose where to hang this photo.'}); return; }
+    void onSubmit({ galleryIndex: destination ? +destination : undefined, fields: next, prepared, reset });
   }
 
   return <form className="studio-upload" onSubmit={submit} noValidate>
+    {collection?.galleries && <label className="gallery-choice">Hang in
+      <select value={destination} onChange={e=>setDestination(e.target.value)}>
+        <option value="">Choose a gallery</option>
+        {collection.galleries.filter(r=>r.index!==-5 && r.index!==0).map(r=><option key={r.index} value={r.index}>{r.name}</option>)}
+        {collection.atriumFrames?.some(f=>f.style && !f.occupied) && <option value="0">{collection.galleries.find(r=>r.index===0)?.name} · Fountain</option>}
+      </select>
+      <small>Full galleries continue in the passage near the letter. The fountain holds six favorites.</small>
+      {errors.gallery && <span role="alert">{errors.gallery}</span>}
+    </label>}
     <div className={`studio-drop${drag ? ' studio-drop--over' : ''}${preview ? ' studio-drop--filled' : ''}`}
       onDragOver={(event) => { event.preventDefault(); if (!busy) setDrag(true); }}
       onDragLeave={() => setDrag(false)}

@@ -7,6 +7,7 @@ import type { ExhibitPatch, NewExhibitInput, WingSlot } from '../shared/types.js
 import { fieldsFrom, tidyCaption, validateExhibitFields } from '../shared/validation.js';
 import { requestSignIn, memberView, pauseMessageFor, requireMember, requireOpenMuseum, type AppBindings } from './auth.js';
 import { env } from './env.js';
+import { editRoom, gallerySlot, movePhoto } from './galleries.js';
 import { ApiError, readJson } from './http.js';
 import { archivePhoto, removedList, requireVersion, restorePhoto } from './recovery.js';
 import { prisma } from './prisma.js';
@@ -153,6 +154,8 @@ app.post('/auth/sign-in', requestSignIn);
 
 app.use('/me', requireMember);
 app.use('/collection', requireMember, requireOpenMuseum);
+app.use('/galleries', requireMember, requireOpenMuseum);
+app.use('/galleries/*', requireMember, requireOpenMuseum);
 app.use('/studio', requireMember, requireOpenMuseum);
 app.use('/uploads', requireMember, requireOpenMuseum);
 app.use('/uploads/*', requireMember, requireOpenMuseum);
@@ -219,6 +222,15 @@ app.get('/collection', async (c) => {
 app.get('/studio', async (c) => {
   return c.json(await buildStudioData(c.get('member')));
 });
+
+for (const [path, action] of [['/galleries',editRoom],['/galleries/move',movePhoto]] as const) {
+  app.post(path, async c => {
+    const body = await readJson<Record<string,unknown>>(c);
+    if (!body || typeof body !== 'object') throw new ApiError(400,'Missing gallery details.');
+    await withExhibitLock(tx=>action(tx,body));
+    return c.json({collection:await buildCollection(c.get('member'),true)});
+  });
+}
 
 app.patch('/atrium-frames/:slotIndex', async (c) => {
   const indexParam = c.req.param('slotIndex');
@@ -314,7 +326,7 @@ app.post('/exhibits', async (c) => {
       const retry = alleyIndex != null && slotIndex != null;
       const atriumFrames = atriumFrameViews(existing, await tx.atriumFrame.findMany());
       const availableFrames = atriumFrames.filter(({ style, occupied }) => style !== null && !occupied);
-      let target: TargetSlot;
+      let target: TargetSlot & {originalId?: string};
       if (retry) {
         if (atriumSlotIndex !== undefined && (alleyIndex !== 0 || slotIndex !== atriumSlotIndex)) {
           throw new ApiError(409, 'That upload is already in another frame.');
@@ -326,7 +338,11 @@ app.post('/exhibits', async (c) => {
         }
         target = { alleyIndex: 0, slotIndex: atriumSlotIndex, newAlley: highestAlley(existing) < 0 };
       } else {
-        target = nextWingSlot(existing, env.alleyCapacity, env.maxAlleys, atriumFrames);
+        if (body.galleryIndex === 0) {
+          if (!availableFrames.length) throw new ApiError(409,'The fountain is full. Move a favorite first.');
+          target={alleyIndex:0,slotIndex:availableFrames[0].slotIndex,newAlley:false};
+        } else if (body.galleryIndex !== undefined) target = await gallerySlot(tx,body.galleryIndex);
+        else target = nextWingSlot(existing, env.alleyCapacity, env.maxAlleys, atriumFrames);
       }
       const freeInAlley = target.alleyIndex === 0 ? availableFrames.length : env.alleyCapacity - existing.filter((exhibit) =>
         exhibit.alleyIndex === target.alleyIndex
@@ -336,6 +352,13 @@ app.post('/exhibits', async (c) => {
       ).length;
       if (!retry) {
         await verifyNewUpload(tx, authId, image.path, thumb.path);
+        if (target.originalId) {
+          await tx.exhibit.update({where:{id:target.originalId},data:{
+            ...fields, dateLabel:fields.dateLabel ?? null, imagePath:image.path, thumbPath:thumb.path, published:true, authorId:member.id,
+            width:validDimension(body.width) ?? null,height:validDimension(body.height) ?? null,
+          }});
+          return {alleyIndex:target.alleyIndex,slotIndex:target.slotIndex,newAlley:false,remainingInAlley:0};
+        }
         await tx.exhibit.create({
           data: {
             ...fields,

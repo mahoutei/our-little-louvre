@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { AtriumFrame, Wing, WingExhibit } from '../../shared/types';
 import exhibitFixture from '../../public/content/exhibits.json' with { type: 'json' };
+import { fixedRooms } from '../../shared/galleries';
 import { observeWalkthrough, walkTo } from './walkthrough';
 
 const member = { id: 'curator', name: 'Test curator', email: 'curator@example.invalid', role: 'PARTNER' };
@@ -17,7 +18,7 @@ async function mockGallery(page: Page, photo = galleryPhoto, wing: Wing = { capa
   let exhibits = exhibitFixture.exhibits.map((exhibit) => ({ ...exhibit, published: true }));
   const changes = { saves: 0, removals: 0, uploads: 0 };
   const collection = () => ({ museum, member, manifest: { ...exhibitFixture, exhibits },
-    wing, atriumFrames });
+    wing, atriumFrames, galleries:fixedRooms });
   await page.addInitScript((member) => localStorage.setItem('sb-gallery-fixture-auth-token', JSON.stringify({
     access_token: 'gallery-test-session', refresh_token: 'gallery-test-refresh',
     expires_at: Math.floor(Date.now() / 1000) + 3600, user: member,
@@ -89,6 +90,22 @@ function gardenPhoto(alleyIndex: number, slotIndex: number, title: string): Wing
   const id = `garden-${alleyIndex}-${slotIndex}`;
   return { ...galleryPhoto, id, slug: id, title, origin: 'WING', published: true, alleyIndex, slotIndex };
 }
+
+test('studio on a phone previews a swap and offers room expansion',async ({page})=>{
+  await mockGallery(page,galleryPhoto,undefined,atriumFixture());
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin+'/studio');
+  const planner=page.getByRole('region',{name:'Arrange the galleries'});
+  await planner.getByRole('button',{name:/Frame 1/}).click();
+  await planner.getByLabel('To gallery').selectOption('-3');
+  await planner.getByLabel('To frame').selectOption({index:1});
+  await expect(planner.getByRole('button',{name:'Swap photos'})).toBeEnabled();
+  await planner.getByText('Cancel',{exact:true}).click();
+  await planner.getByText('Rename or expand').click();
+  await expect(planner.getByRole('button',{name:'Add room'})).toBeVisible();
+  await expect(page.getByLabel('Hang in')).toContainText('The Heart of Us');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});
 
 test('the Atrium menu can remove, restore and fill one chosen frame', async ({ page }) => {
   await mockGallery(page, galleryPhoto, undefined, atriumFixture(1));

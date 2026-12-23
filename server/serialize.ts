@@ -1,5 +1,6 @@
 import type { Exhibit as DbExhibit, Letter } from '@prisma/client';
 import { MAX_FRAMES_PER_ALLEY, STORAGE_BUCKET } from '../shared/config.js';
+import { planRooms } from '../shared/galleries.js';
 import { groupWingRows, type OccupiedSlot } from '../shared/slots.js';
 import type {
   AtriumFrame,
@@ -108,7 +109,7 @@ export async function buildCollection(
   includeUnpublished = false,
   knownLetter?: LetterView,
 ): Promise<Collection> {
-  const [originals, wing, letter, frames] = await Promise.all([
+  const [originals, wing, letter, frames, saved] = await Promise.all([
     prisma.exhibit.findMany({
       where: { origin: 'ORIGINAL' },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
@@ -121,6 +122,7 @@ export async function buildCollection(
     }),
     knownLetter ? Promise.resolve(knownLetter) : readLetter(),
     prisma.atriumFrame.findMany(),
+    prisma.galleryRoom.findMany(),
   ]);
 
   if (originals.length < 8) {
@@ -141,9 +143,18 @@ export async function buildCollection(
     remaining: index === 0 ? atriumFrames.filter(({ style, occupied }) => style !== null && !occupied).length : remaining,
     exhibits: rows.filter((exhibit) => includeUnpublished || exhibit.published).map((exhibit) => wingView(exhibit, urls)),
   }));
+  const galleries = planRooms(saved, alleys.map(a => a.index));
+  for (const { index, name } of galleries) {
+    if (index <= 0) continue;
+    const alley = alleys.find(a => a.index === index);
+    if (alley) alley.name = name;
+    else alleys.push({ index, name, remaining: env.alleyCapacity, exhibits: [] });
+  }
+  alleys.sort((a,b) => a.index-b.index);
   const total = alleys.reduce((sum, alley) => sum + alley.exhibits.length, 0);
 
   return {
+    galleries,
     museum: { name: env.museumName },
     member: memberView(member),
     manifest: {

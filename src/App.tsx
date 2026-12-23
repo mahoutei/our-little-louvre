@@ -279,7 +279,7 @@ export function App() {
         onStart={start} onBrowse={browse} soundControl={soundControl} />}
       {view === 'photos' && (
         <div className="photo-shell" ref={region as React.RefObject<HTMLDivElement>} tabIndex={-1}>
-          {manifest ? <PhotoIndex manifest={manifest} wingRooms={wingRooms} onOpen={openExhibit} /> : <main id="main-content" className="center-state">
+          {manifest ? <PhotoIndex galleries={collection?.galleries} manifest={manifest} wingRooms={wingRooms} onOpen={openExhibit} /> : <main id="main-content" className="center-state">
             {contentFailed ? <><h1>The photos couldn’t load</h1><button className="button button--gold" onClick={retryCollection}>Try again</button></> : <p role="status">Opening the collection…</p>}
           </main>}
         </div>
@@ -289,7 +289,7 @@ export function App() {
           {menuOpen && <div className="visit-menu-backdrop" aria-hidden="true" onPointerDown={(event) => event.preventDefault()} />}
           {visited && !failed && <MuseumBoundary onFailure={failWalkthrough}>
             <Suspense fallback={null}>
-              <Museum room={room} manifest={manifest} wingRooms={visitWingRooms ?? wingRooms}
+              <Museum room={room} galleries={collection?.galleries} manifest={manifest} wingRooms={visitWingRooms ?? wingRooms}
                 revealing={revealing} onRevealEnd={finishReveal}
                 active={view === 'museum' && !revealing && !selection && !atriumPanel && !loading && !unlocking && !menuOpen} visible={view === 'museum'} reset={reset}
                 atriumFrames={atriumFrames} onOpenAtriumFrame={!demo && atriumFrames ? openAtriumFrame : undefined}
