@@ -79,11 +79,8 @@ export const requestSignIn: Handler<AppBindings> = async (c) => {
   // Mask the fast path for unknown addresses and never expose per-address provider errors.
   const minimumWait = new Promise((resolve) => setTimeout(resolve, 1500));
   if (isAllowedEmail(email)) {
-    const previewOrigin = c.req.header('Origin') === 'https://meandmyhippo.vercel.app'
-      ? 'https://meandmyhippo.vercel.app'
-      : 'https://our-little-louvre-staging-mahouteis-projects.vercel.app';
-    const origin = process.env.VERCEL_ENV === 'production' ? 'https://our-little-louvre.vercel.app'
-      : process.env.VERCEL_ENV === 'preview' ? previewOrigin
+    const origin = process.env.VERCEL_ENV === 'production' ? 'https://meandmyhippo.vercel.app'
+      : process.env.VERCEL_ENV === 'preview' ? 'https://our-little-louvre-staging-mahouteis-projects.vercel.app'
       : 'http://localhost:5173';
     const url = new URL('/auth/v1/otp', env.supabaseUrl);
     url.searchParams.set('redirect_to', `${origin}/auth/callback`);

@@ -2,6 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "our-little-louvre.vercel.app" }],
+      "destination": "https://meandmyhippo.vercel.app/:path*",
+      "permanent": false
+    }
+  ],
   "crons": [{ "path": "/api/maintenance/cleanup", "schedule": "20 3 * * *" }],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },

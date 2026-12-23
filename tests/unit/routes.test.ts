@@ -126,7 +126,7 @@ it('keeps the guest list private and sends only invited addresses a PKCE email',
     }
     expect(send).toHaveBeenCalledTimes(1);
     const [url, options] = send.mock.calls[0];
-    expect(new URL(String(url)).searchParams.get('redirect_to')).toBe('https://our-little-louvre.vercel.app/auth/callback');
+    expect(new URL(String(url)).searchParams.get('redirect_to')).toBe('https://meandmyhippo.vercel.app/auth/callback');
     expect(JSON.parse(String(options?.body))).toEqual({
       email: 'owner@example.com', code_challenge: challenge, code_challenge_method: 's256', create_user: true,
     });
@@ -137,7 +137,7 @@ it('keeps the guest list private and sends only invited addresses a PKCE email',
 });
 
 it.each(['meandmyhippo.vercel.app', 'our-little-louvre-staging-mahouteis-projects.vercel.app'])(
-  'returns preview sign-in to the same trusted host %s', async host => {
+  'keeps preview sign-in on staging even with origin %s', async host => {
     const send = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
     vi.stubGlobal('fetch', send);
     vi.stubEnv('VERCEL_ENV', 'preview');
@@ -146,7 +146,7 @@ it.each(['meandmyhippo.vercel.app', 'our-little-louvre-staging-mahouteis-project
         method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://' + host },
         body: JSON.stringify({ email: 'owner@example.com', code_challenge: 'a'.repeat(43), code_challenge_method: 's256' }),
       });
-      expect(new URL(String(send.mock.calls[0][0])).searchParams.get('redirect_to')).toBe('https://' + host + '/auth/callback');
+      expect(new URL(String(send.mock.calls[0][0])).searchParams.get('redirect_to')).toBe('https://our-little-louvre-staging-mahouteis-projects.vercel.app/auth/callback');
     } finally {
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();
