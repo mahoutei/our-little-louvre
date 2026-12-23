@@ -49,11 +49,11 @@ async function availableFrames(tx: Tx) {
   for (const row of originals) {
     if (!row.imagePath) targets.push(original(row.id, row.sortOrder));
   }
-  const rows = await tx.exhibit.findMany({ where: { origin: 'WING' }, select: { alleyIndex: true, slotIndex: true } });
+  const rows = await tx.exhibit.findMany({ where: { origin: 'WING' }, select: { alleyIndex: true, slotIndex: true, imagePath:true } });
   for (const frame of atriumFrameViews(rows, await tx.atriumFrame.findMany())) {
     if (frame.style && !frame.occupied) targets.push(wing(0, frame.slotIndex));
   }
-  const occupied = occupiedSet(rows);
+  const occupied = occupiedSet(rows.filter(r=>r.imagePath!==''));
   const removed = await tx.removedPhoto.findMany({
     where: { expiresAt: { gt: new Date() }, origin: 'WING' }, select: { alleyIndex: true, slotIndex: true },
   });
@@ -94,10 +94,12 @@ export async function restorePhoto(tx: Tx, id: string, target: unknown) {
   if (kind === 'original') {
     await tx.exhibit.update({ where: { id: room }, data: { ...photoFields(photo), published: true } });
   } else {
-    await tx.exhibit.create({ data: {
-      ...photoFields(photo), published: photo.published, slug: 'wing-' + randomUUID(),
-      origin: 'WING', alleyIndex: Number(room), slotIndex: Number(slot),
-    } });
+    const position={alleyIndex:Number(room),slotIndex:Number(slot)};
+    const vacant=await tx.exhibit.findUnique({where:{alleyIndex_slotIndex:position}});
+    const data={...photoFields(photo),published:photo.published};
+    if (vacant?.imagePath) throw new ApiError(409,'That frame has been filled.');
+    if (vacant) await tx.exhibit.update({where:{id:vacant.id},data});
+    else await tx.exhibit.create({data:{...data,slug:'wing-'+randomUUID(),origin:'WING',...position}});
   }
   await tx.removedPhoto.delete({ where: { id } });
 }

@@ -34,7 +34,7 @@ export function alleyCenterZ(index: number): number {
 
 export function visibleWingRooms(wing?: Wing, previousRooms?: readonly WingAlley[]): WingAlley[] {
   const rooms = (wing?.alleys ?? []).flatMap((alley) => {
-    const exhibits = alley.exhibits.filter(({ published }) => published).sort((a, b) => a.slotIndex - b.slotIndex);
+    const exhibits = alley.exhibits.filter(({ published, empty }) => published || empty).sort((a, b) => a.slotIndex - b.slotIndex);
     return exhibits.length || (alley.index > 0 && alley.name) ? [{ ...alley, exhibits }] : [];
   }).sort((a, b) => a.index - b.index);
   if (!previousRooms?.length) return rooms;
@@ -72,8 +72,9 @@ export function wingVisitLayout(rooms: readonly WingAlley[], frameStates?: Colle
       x: side * (garden.standX + 0.12), y: garden.standHeight, z, yaw: side * Math.PI / 2,
     }];
   }));
-  const photos = overflowRooms.flatMap(({ exhibits }, wingRoom) => exhibits.map((exhibit, index) => {
-    const featured = index === 0;
+  const photos = overflowRooms.flatMap(({ exhibits }, wingRoom) => exhibits.map((exhibit) => {
+    // The end wall belongs to slot zero even if other frames are empty or hidden.
+    const featured = exhibit.slotIndex === 0;
     const { x, y, z, yaw } = wingFramePosition(wingRoom, exhibit.slotIndex, featured);
     return { exhibit, ...wingPoint(x, z), y, yaw: yaw - Math.PI / 2, wingRoom, featured };
   }));

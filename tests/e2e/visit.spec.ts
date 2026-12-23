@@ -141,7 +141,7 @@ test('the rendered gallery is walkable and the finale opens in place', async ({ 
   await expect(page.getByRole('heading', { name: 'The Courtyard' })).toBeVisible();
   await page.keyboard.press('e');
   await page.keyboard.press('e');
-  await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: /Open museum map/ })).toBeVisible({ timeout: 30_000 });
   await expect.poll(async () => (await audio()).latches).toBe(1);
   await expect.poll(async () => (await audio()).volumes.at(-1)).toBeCloseTo(0.34);
   await page.mouse.click(400, 260);
@@ -209,6 +209,6 @@ test.describe('phone controls', () => {
     await page.waitForTimeout(400);
     expect((await page.screenshot({ clip })).equals(released)).toBe(true);
     await page.getByRole('button', { name: 'Use brass key' }).tap();
-    await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Open museum map/ })).toBeVisible();
   });
 });

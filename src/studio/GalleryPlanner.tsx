@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { nextWallMount } from '../../shared/wallFrames';
 import { areaForAnchor, type GalleryRoom } from '../../shared/galleries';
 import type { Collection, ExhibitBase } from '../../shared/types';
 import { api } from '../api/client';
@@ -15,9 +16,9 @@ function framesFor(collection: Collection, room: GalleryRoom): Frame[] {
   })).filter((_,slot)=>index!==0 || collection.atriumFrames?.[slot]?.style!==null);
 }
 
-export function GalleryPlanner({collection,token,apply,busy,setBusy}:{
+export function GalleryPlanner({collection,token,apply,busy,setBusy,fill}:{
   collection:Collection; token:()=>Promise<string|null>; apply:(c:Collection)=>void;
-  busy:boolean; setBusy:(id?:string)=>void;
+  fill:(frame:ExhibitBase)=>void; busy:boolean; setBusy:(id?:string)=>void;
 }) {
   const rooms=collection.galleries!;
   const [selected,select]=useState(-4);
@@ -27,10 +28,12 @@ export function GalleryPlanner({collection,token,apply,busy,setBusy}:{
   const [message,notify]=useState('');
   const room=rooms.find(r=>r.index===selected) ?? rooms[0];
   const frames=framesFor(collection,room);
+  const canAdd = room.index>0 ? frames.some(f=>!f.photo) :
+    Boolean(nextWallMount(room.index,collection.manifest.exhibits.map(e=>e.anchor)));
   const choices=framesFor(collection,rooms.find(r=>r.index===destination) ?? room).filter(f=>!f.photo || f.photo.id!==moving?.id);
   const chosen=choices.find(f=>f.key===target);
   const occupied=chosen?.photo?.published;
-  async function save(body:Record<string,unknown>,action:'move'|'edit',success:string) {
+  async function save(body:Record<string,unknown>,action:'move'|'edit'|'frames',success:string) {
     setBusy('gallery');
     notify('');
     try {
@@ -68,10 +71,17 @@ export function GalleryPlanner({collection,token,apply,busy,setBusy}:{
           <button className="button button--gold">Add room</button>
         </form>
       </details>
-      <div className="frame-order">{frames.map(({key,label,photo})=><button type="button" key={key} disabled={!photo?.published}
-        aria-pressed={!!moving && moving.id===photo?.id} onClick={()=>{move(photo);setDestination(room.index);setTarget('');notify('');}}>
+      {room.index!==0 && room.index!==-5 && !moving && <div>
+        {canAdd ? <>
+          <button className="button button--outline" type="button"
+            onClick={()=>void save({index:room.index},'frames','Frame added. Select the empty frame to add a photo.')}>Add wall frame</button>
+          <p>Spacing is automatic. Existing frames stay in place.</p>
+        </> : <p>This gallery has no more wall space. Expand it to add a room.</p>}
+      </div>}
+      <div className="frame-order">{frames.map(({key,label,photo})=><button type="button" key={key} disabled={!photo?.published && !photo?.empty}
+        aria-pressed={!!moving && moving.id===photo?.id} onClick={()=>{if(photo?.empty){fill(photo);return;}move(photo);setDestination(room.index);setTarget('');notify('');}}>
         {photo?.published && <img src={photo.thumbnailUrl} alt="" loading="lazy"/>}
-        <span>{label}<br/>{photo?.published?photo.title:photo?.origin==='WING'?'Hidden':'Empty'}</span>
+        <span>{label}<br/>{photo?.published?photo.title:photo?.empty?'Add photo':photo?.origin==='WING'?'Hidden':room.index>0?'Available space':'Empty'}</span>
       </button>)}</div>
       {!frames.length && <p>Enable a frame in Atrium frames to hang a favorite here.</p>}
       {!moving && frames.some(f=>f.photo?.published) && <p>Select a photograph to move it or swap its place.</p>}
@@ -80,7 +90,7 @@ export function GalleryPlanner({collection,token,apply,busy,setBusy}:{
         <label>To gallery<select value={destination} onChange={e=>{setDestination(+e.target.value);setTarget('');}}>{options}</select></label>
         <label>To frame<select value={target} onChange={e=>setTarget(e.target.value)}>
           <option value="">Choose a frame</option>
-          {choices.map(f=><option key={f.key} disabled={f.photo?.origin==='WING' && !f.photo.published} value={f.key}>{f.label} · {f.photo?.published?f.photo.title:f.photo?.origin==='WING'?'Hidden':'Empty'}</option>)}
+          {choices.map(f=><option key={f.key} disabled={f.photo?.origin==='WING' && !f.photo.published && !f.photo.empty} value={f.key}>{f.label} · {f.photo?.published?f.photo.title:f.photo?.empty?'Empty':f.photo?.origin==='WING'?'Hidden':'Empty'}</option>)}
         </select></label>
         {occupied && <p>“{chosen.photo?.title}” will take its place. Both stories move with their photos.</p>}
         <button className="button button--gold" type="button" disabled={!chosen} onClick={()=>void save({id:moving.id,updatedAt:moving.updatedAt,target,targetVersion:chosen?.photo?.updatedAt},'move',occupied?'Photographs swapped.':'Photograph moved.')}>{occupied?'Swap photos':'Move photo'}</button>

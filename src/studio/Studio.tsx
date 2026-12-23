@@ -257,7 +257,7 @@ export function Studio() {
       if (!token) throw new Error('Your key has expired. Reload the page and sign in again.');
       applyCollection(await savePhoto(token, id, patch, photo));
       setDraft(undefined);
-      const replaced = photo && (draft?.published || draft?.origin === 'WING');
+      const replaced = photo && !draft?.empty && (draft?.published || draft?.origin === 'WING');
       setNotice({ tone: 'good', exhibitId: id, text: replaced
         ? 'The previous photograph is in Recently removed for 30 days.'
         : photo ? 'The photograph is in place.' : 'The label has been updated.' });
@@ -279,7 +279,7 @@ export function Studio() {
       applyCollection(parseCollection(result.collection));
       setConfirm(undefined);
       setNotice({ tone: 'good', exhibitId: exhibit.origin === 'ORIGINAL' ? exhibit.id : undefined,
-        text: 'You can restore this photograph from Recently removed for 30 days.' });
+        text: 'The frame stays in place. You can restore the photo from Recently removed for 30 days.' });
     } catch (error) {
       setNotice({ tone: 'bad', exhibitId: exhibit.id, text: messageOf(error) });
     } finally {
@@ -289,9 +289,9 @@ export function Studio() {
 
   function exhibitRow(exhibit: ExhibitBase, location: string) {
     const editing = draft?.id === exhibit.id;
-    const empty = exhibit.origin === 'ORIGINAL' && !exhibit.published;
+    const empty = exhibit.empty || exhibit.origin === 'ORIGINAL' && !exhibit.published;
     const busy = busyId === exhibit.id;
-    return <li key={exhibit.id} className="studio-item">
+    return <li key={exhibit.id} id={'mount-'+exhibit.id} className="studio-item">
       <img className="studio-thumb" src={exhibit.thumbnailUrl} alt="" loading="lazy" />
       <div className="studio-item-copy">
         <p className="studio-item-where">{location}</p>
@@ -392,7 +392,7 @@ export function Studio() {
       <header className="studio-heading">
         <p className="eyebrow">Private studio</p>
         <h1>What should the museum hold?</h1>
-        <p>New photographs fill the Atrium first. When its frames are full, the museum opens another room.</p>
+        <p>Choose a gallery, add a wall frame, or fill an empty one. Taking down a photo leaves its frame in place.</p>
         <dl className="studio-stats">
           <div><dt>Original collection</dt><dd>{data.stats.originals}</dd></div>
           <div><dt>In the New Wing</dt><dd>{data.stats.wing}</dd></div>
@@ -405,7 +405,11 @@ export function Studio() {
       {notice && !notice.exhibitId && <p className={`studio-notice studio-notice--${notice.tone}`} role={notice.tone === 'bad' ? 'alert' : 'status'}>{notice.text}</p>}
 
       {!demo && collection.galleries && <GalleryPlanner collection={collection} apply={applyCollection} token={getToken}
-        busy={savingCollection || !!draft} setBusy={setBusyId} />}
+        busy={savingCollection || !!draft} setBusy={setBusyId} fill={frame=>{
+          setDraft(frame);
+          setConfirm(undefined);
+          requestAnimationFrame(()=>document.getElementById('mount-'+frame.id)?.scrollIntoView({block:'start'}));
+        }} />}
       <div className="studio-columns">
         <section className="studio-panel" aria-labelledby="studio-upload-heading">
           <div className="studio-panel-heading">
@@ -458,14 +462,14 @@ export function Studio() {
         </div>
         {wingPhotos.length || removedDraft ? <ul className="studio-list">
           {[...wingPhotos.map((exhibit) => exhibitRow(exhibit,
-            `${collection.galleries?.find(r=>r.index===exhibit.alleyIndex)?.name ?? wingRoomLabel(exhibit.alleyIndex)} · Frame ${exhibit.slotIndex + 1}${exhibit.published ? '' : ' · hidden'}`)),
+            `${collection.galleries?.find(r=>r.index===exhibit.alleyIndex)?.name ?? wingRoomLabel(exhibit.alleyIndex)} · Frame ${exhibit.slotIndex + 1}${exhibit.empty ? ' · empty' : exhibit.published ? '' : ' · hidden'}`)),
             removedDraft && exhibitRow(removedDraft, 'Removed while you were editing')]}
         </ul> : <p className="studio-empty">{demo?'The New Wing is waiting for its first photograph.':'Choose a gallery above to hang your first photograph.'}</p>}
       </section>
 
       <section className="studio-panel studio-collection" aria-labelledby="studio-original-heading">
         <div className="studio-panel-heading">
-          <p className="eyebrow">The original ten</p>
+          <p className="eyebrow">Gallery walls</p>
           <h2 id="studio-original-heading">The Gallery of Us</h2>
           <p>Edit the story, replace a photograph, or leave its frame empty for later.</p>
         </div>

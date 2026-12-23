@@ -33,6 +33,20 @@ describe('the visitor layout of the New Wing', () => {
     expect(visibleWingRooms(next).map(({ index }) => index)).toEqual([4]);
   });
 
+  it('keeps the same position after removal and excludes hidden photos',()=>{
+    const first=photo(1,0), other=photo(1,1);
+    const before=wingVisitLayout([alley(1,first,other)]);
+    const after=wingVisitLayout(visibleWingRooms({capacity:6,total:2,alleys:[alley(1,{...first,empty:true,published:false},other,photo(1,2,false))]}));
+    expect(after.photos.map(({x,z})=>[x,z])).toEqual(before.photos.map(({x,z})=>[x,z]));
+  });
+
+  it('keeps existing side mounts in their bays when an earlier slot is added',()=>{
+    const last=photo(1,5);
+    const alone=wingVisitLayout([alley(1,last)]).photos[0];
+    const withFirst=wingVisitLayout([alley(1,photo(1,0),last)]).photos[1];
+    expect(alone).toEqual(withFirst);
+  });
+
   it('gives all six first-room slots fixed outward-facing atrium positions', () => {
     const photos = Array.from({ length: 6 }, (_, slot) => photo(0, slot));
     const layout = wingVisitLayout([alley(0, ...photos)]);
@@ -62,8 +76,8 @@ describe('the visitor layout of the New Wing', () => {
   });
 
   it('keeps later rooms in the annex when the first room has no public photos', () => {
-    const first = photo(3, 4);
-    const second = photo(5, 2);
+    const first = photo(3, 0);
+    const second = photo(5, 0);
     const layout = wingVisitLayout(visibleWingRooms({ capacity: 6, total: 2, alleys: [alley(3, first), alley(5, second)] }));
     expect(layout.overflowRooms.map(({ index }) => index)).toEqual([3, 5]);
     expect(layout.photos.map(({ exhibit, wingRoom, featured }) => [exhibit, wingRoom, featured])).toEqual([[first, 0, true], [second, 1, true]]);

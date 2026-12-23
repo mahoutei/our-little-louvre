@@ -69,6 +69,7 @@ export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, fo
   }
 
   async function editPhoto() {
+    setShowLetter(false);
     show('edit');
     if (editor) return;
     try {
@@ -101,19 +102,19 @@ export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, fo
       aria-labelledby="exhibit-title" onCancel={(event) => {
         event.preventDefault();
         if (busy) return;
-        if (mode === 'view') onClose();
+        if (mode === 'view' || exhibit.empty) onClose();
         else show('view');
       }}>
       <button type="button" className="icon-button dialog-close" onClick={onClose} disabled={busy} aria-label="Close exhibit"><Icon name="close" /></button>
       <div className="dialog-content" ref={content}>
         {mode !== 'view' ? (
           <div className="exhibit-form">
-            <h2 id="exhibit-title" ref={title} tabIndex={-1}>{mode === 'edit' ? 'Edit photo' : 'Remove this photo?'}</h2>
+            <h2 id="exhibit-title" ref={title} tabIndex={-1}>{mode === 'edit' ? (exhibit.empty?'Add photo':'Edit photo') : 'Remove this photo?'}</h2>
             {mode === 'edit' ? editor ? (
-              <editor.ExhibitEditor exhibit={exhibit} busy={busy} showVisibility={false} onCancel={() => show('view')}
+              <editor.ExhibitEditor exhibit={exhibit} busy={busy} showVisibility={false} onCancel={() => exhibit.empty ? onClose() : show('view')}
                 onSave={(patch, photo) => changePhoto((token) => editor.savePhoto(token, exhibit.id, { ...patch, updatedAt: editVersion.current }, photo, 'gallery'))} />
             ) : <p role="status">Opening the photo editor…</p> : <>
-              <p>{exhibit.title} will be taken down. You can restore it in Private studio for 30 days.{letter ? ' The final letter will still be available.' : ''}</p>
+              <p>{exhibit.title} will be taken down. The frame stays in place. You can restore it in Private studio for 30 days.{letter ? ' The final letter will still be available.' : ''}</p>
               <div className="button-row">
                 <button type="button" className="button button--outline" disabled={busy} onClick={() => show('view')}>Keep photo</button>
                 <button type="button" className="button button--danger" disabled={busy}
@@ -130,21 +131,23 @@ export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, fo
             <Icon name="letter" size={30} />
             <h2 id="exhibit-title" ref={title} tabIndex={-1}>{letterTitle ?? 'A Letter for You'}</h2>
             {letter.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+            {photoEditing && exhibit.empty && <button className="button button--outline" onClick={()=>void editPhoto()}>Add photo to this frame</button>}
             {exhibit.published && <button className="button button--outline" onClick={() => setShowLetter(false)}><Icon name="back" /> Back to photograph</button>}
           </div>
         ) : (
           <>
-            <div className="exhibit-image">
+            {!exhibit.empty && <div className="exhibit-image">
               {imageSource ? <img src={imageSource} alt={exhibit.alt} onError={() => setFailedImage({
                 full: exhibit.imageUrl,
                 fallback: imageSource === exhibit.imageUrl && imageSource !== exhibit.thumbnailUrl ? exhibit.thumbnailUrl : undefined,
               })} /> : <p role="status">Photograph unavailable</p>}
-            </div>
+            </div>}
             <div className="exhibit-copy">
               {exhibit.dateLabel && <p className="eyebrow">{exhibit.dateLabel}</p>}
               <h2 id="exhibit-title" ref={title} tabIndex={-1}>{exhibit.title}</h2>
               <p>{exhibit.caption}</p>
               {letter && <button className="button button--gold" onClick={() => setShowLetter(true)}><Icon name="letter" /> Read the letter</button>}
+              {photoEditing && exhibit.empty && <button className="button button--gold" onClick={()=>void editPhoto()}>Add photo to this frame</button>}
               {photoEditing && exhibit.published && <div className="button-row">
                 <button type="button" className="button button--outline" onClick={() => void editPhoto()}>Edit photo</button>
                 <button type="button" className="button button--text" onClick={() => show('remove')}>Remove photo</button>

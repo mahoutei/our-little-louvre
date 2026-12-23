@@ -62,6 +62,12 @@ async function mockGallery(page: Page, photo = galleryPhoto, wing: Wing = { capa
       wing = { capacity: 6, total: 1, alleys: [{ index: 0, remaining: 5, exhibits: [gardenPhoto(0, atriumSlotIndex, title)] }] };
       return route.fulfill({ json: { collection: collection(), slot: { alleyIndex: 0, slotIndex: atriumSlotIndex, newAlley: true, remainingInAlley: 5 } } });
     }
+    if (address.pathname==='/api/galleries/frames') {
+      expect(request.postDataJSON()).toEqual({index:-4});
+      const frame={...photo,id:'added-04',anchor:'EXHIBIT_04',title:'Empty frame',empty:true,published:false};
+      exhibits.push(frame);
+      return route.fulfill({json:{collection:collection()}});
+    }
     expect(address.pathname).toBe('/api/exhibits/' + photo.id);
     expect(address.searchParams.get('view')).toBe('gallery');
     if (request.method() === 'PATCH') {
@@ -74,12 +80,12 @@ async function mockGallery(page: Page, photo = galleryPhoto, wing: Wing = { capa
       }
       exhibits = exhibits.map((exhibit) => exhibit.id === photo.id ? {
         ...exhibit, ...fields,
-        ...(replacement && { imageUrl: '/content/photos/02.webp', thumbnailUrl: '/content/photos/02-small.webp' }),
+        ...(replacement && { empty:false,published:true,imageUrl: '/content/photos/02.webp', thumbnailUrl: '/content/photos/02-small.webp' }),
       } : exhibit);
     } else {
       expect(request.method()).toBe('DELETE');
       changes.removals++;
-      exhibits = exhibits.filter((exhibit) => exhibit.id !== photo.id);
+      exhibits = exhibits.map(e=>e.id===photo.id?{...e,empty:true,published:false,title:'Empty frame'}:e);
     }
     return route.fulfill({ json: { collection: collection() } });
   });
@@ -157,7 +163,7 @@ test('an empty Atrium frame opens from the walkway and returns focus', async ({ 
   for (const name of ['Skip opening', 'Use brass key']) {
     await page.getByRole('button', { name, exact: true }).click();
   }
-  await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Open museum map/ })).toBeVisible();
   await walkTo(page, 'a', 'x', -3.55, -1);
   await walkTo(page, 'w', 'z', -6.9, -1);
 
@@ -235,7 +241,7 @@ test('both editing and removal are available directly in the gallery viewer', as
 });
 
 test('saving a photo in the walkthrough refreshes the same frame and its inspect action', async ({ page }) => {
-  test.setTimeout(75_000);
+  test.setTimeout(120_000);
   const photo = exhibitFixture.exhibits.find(({ anchor }) => anchor === 'EXHIBIT_02')!;
   const changes = await mockGallery(page, photo);
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -244,7 +250,7 @@ test('saving a photo in the walkthrough refreshes the same frame and its inspect
   for (const name of ['Skip opening', 'Use brass key']) {
     await page.getByRole('button', { name, exact: true }).click();
   }
-  await expect(page.getByRole('heading', { name: 'The Gallery of Us' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Open museum map/ })).toBeVisible();
   // Turn toward the first right-hand frame. The separate finale test walks the full hall.
   const canvas = page.locator('.viewport canvas');
   const touch = { pointerType: 'touch', pointerId: 1, button: 0, clientY: 250 };
@@ -268,4 +274,28 @@ test('saving a photo in the walkthrough refreshes the same frame and its inspect
   await updatedInspect.click();
   await expect(panel.getByRole('heading', { name: updated })).toBeVisible();
   expect(changes.saves).toBe(1);
+  await panel.getByRole('button',{name:'Remove photo',exact:true}).click();
+  await panel.getByRole('button',{name:'Confirm removal'}).click();
+  await page.getByRole('button',{name:/Add photo.*Empty frame/}).click();
+  await panel.getByRole('button',{name:'Add photo to this frame'}).click();
+  await expect(panel.getByLabel('Title',{exact:true})).toHaveValue('');
+  await panel.getByLabel('Choose a photograph for this frame').setInputFiles('public/content/photos/02-small.webp');
+  await panel.getByLabel('Title',{exact:true}).fill('Second summer');
+  await panel.getByLabel('The story').fill('On the beach.');
+  await panel.getByLabel('Describe the photograph').fill('A golden shoreline');
+  await expect(panel.getByRole('img',{name:'Replacement preview'})).toBeVisible();
+  await panel.getByRole('button',{name:'Save changes'}).click();
+  await expect(panel.getByRole('heading',{name:'Second summer'})).toBeVisible();
+});
+
+test('a new wall frame opens a blank editor on a phone',async({page})=>{
+  await mockGallery(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin+'/studio');
+  const planner=page.getByRole('region',{name:'Arrange the galleries'});
+  await planner.getByRole('button',{name:'Add wall frame'}).click();
+  await planner.getByRole('button',{name:/Frame 3.*Add photo/}).click();
+  const row=page.locator('#mount-added-04');
+  await expect(row.getByLabel('Choose a photograph for this frame')).toBeVisible();
+  await expect(row.getByLabel('Title',{exact:true})).toHaveValue('');
 });

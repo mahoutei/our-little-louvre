@@ -47,6 +47,7 @@ export async function signedUrls(paths: string[]): Promise<Map<string, string>> 
 function baseView(exhibit: DbExhibitWithAuthor, urls: Map<string, string>): ExhibitBase {
   const display = (path: string) => isPrivatePhotoPath(path) ? urls.get(path) ?? PLACEHOLDER : path || PLACEHOLDER;
   return {
+    ...(exhibit.imagePath === '' && { empty:true }),
     id: exhibit.id,
     updatedAt: exhibit.updatedAt.toISOString(),
     slug: exhibit.slug,
@@ -132,7 +133,7 @@ export async function buildCollection(
   const finale = originals.find((exhibit) => exhibit.slug === 'the-story' || exhibit.anchor === 'EXHIBIT_FINALE') ?? originals.at(-1);
   if (!finale) throw new ApiError(503, 'The original finale is missing.');
 
-  const visibleOriginals = includeUnpublished ? originals : originals.filter((exhibit) => exhibit.published || exhibit.id === finale.id);
+  const visibleOriginals = includeUnpublished ? originals : originals.filter((exhibit) => exhibit.published || !exhibit.imagePath || exhibit.id === finale.id);
   const visibleWing = includeUnpublished ? wing : wing.filter((exhibit) => exhibit.published);
   const originalsWithPhotos = includeUnpublished ? visibleOriginals : visibleOriginals.filter((exhibit) => exhibit.published);
   const urls = await signedUrls([...originalsWithPhotos, ...visibleWing]
@@ -140,8 +141,8 @@ export async function buildCollection(
   const atriumFrames = atriumFrameViews(wing, frames);
   const alleys: WingAlley[] = groupWingRows(wing, env.alleyCapacity).map(({ index, rows, remaining }) => ({
     index,
-    remaining: index === 0 ? atriumFrames.filter(({ style, occupied }) => style !== null && !occupied).length : remaining,
-    exhibits: rows.filter((exhibit) => includeUnpublished || exhibit.published).map((exhibit) => wingView(exhibit, urls)),
+    remaining: index === 0 ? atriumFrames.filter(({ style, occupied }) => style !== null && !occupied).length : remaining + rows.filter(r=>r.imagePath==='' && r.slotIndex!==null && r.slotIndex<env.alleyCapacity).length,
+    exhibits: rows.filter((exhibit) => includeUnpublished || exhibit.published || exhibit.imagePath==='').map((exhibit) => wingView(exhibit, urls)),
   }));
   const galleries = planRooms(saved, alleys.map(a => a.index));
   for (const { index, name } of galleries) {
@@ -151,15 +152,15 @@ export async function buildCollection(
     else alleys.push({ index, name, remaining: env.alleyCapacity, exhibits: [] });
   }
   alleys.sort((a,b) => a.index-b.index);
-  const total = alleys.reduce((sum, alley) => sum + alley.exhibits.length, 0);
+  const total = alleys.reduce((sum, alley) => sum + alley.exhibits.filter(e=>!e.empty).length, 0);
 
   return {
     galleries,
     museum: { name: env.museumName },
     member: memberView(member),
     manifest: {
-      exhibits: visibleOriginals.map((exhibit) => originalView(!includeUnpublished && !exhibit.published ? {
-        ...exhibit, title: letter.title, caption: 'Read the final letter.', alt: 'The final letter',
+      exhibits: visibleOriginals.map((exhibit) => originalView(!exhibit.imagePath || (!includeUnpublished && !exhibit.published) ? {
+        ...exhibit, title: exhibit.id===finale.id ? letter.title : 'Empty frame', caption: exhibit.id===finale.id ? 'Read the final letter.' : 'Add a photograph here.', alt: 'Empty frame',
         imagePath: '', thumbPath: '', width: null, height: null, dateLabel: null, author: null,
       } : exhibit, urls)),
       finale: { exhibitId: finale.id, letterTitle: letter.title, letterParagraphs: letter.paragraphs },

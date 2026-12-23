@@ -352,7 +352,7 @@ export default function Museum(props: Props) {
       }}>
       {locked && <kbd aria-hidden="true">E</kbd>}<Icon name={emptyFrame || showsPhoto ? 'collection' : 'letter'} />
       <span className="inspect-copy">
-        <span className="inspect-action">{emptyFrame ? 'Manage frame' : showsPhoto ? 'View photograph' : 'Read the letter'}</span>
+        <span className="inspect-action">{emptyFrame ? 'Manage frame' : showsPhoto ? 'View photograph' : focused.id === props.manifest?.finale.exhibitId ? 'Read the letter' : 'Add photo'}</span>
         <span>{emptyFrame ? frameName(focused) : focused.title}</span>
       </span>
       <Icon name="arrow" />

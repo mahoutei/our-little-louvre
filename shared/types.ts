@@ -21,6 +21,7 @@ export type RemovedPhoto = {
 export type RestoreTarget = { id: string; label: string };
 
 export type ExhibitBase = {
+  empty?: boolean;
   updatedAt?: string;
   id: string;
   slug: string;

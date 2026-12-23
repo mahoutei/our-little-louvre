@@ -84,21 +84,25 @@ export function ExhibitEditor({ exhibit, busy, onSave, onCancel, showVisibility 
   onCancel: () => void;
 }) {
   const [fields, setFields] = useState<ExhibitFields>({
-    title: exhibit.title,
-    caption: exhibit.caption,
-    alt: exhibit.alt,
+    title: exhibit.empty ? '' : exhibit.title,
+    caption: exhibit.empty ? '' : exhibit.caption,
+    alt: exhibit.empty ? '' : exhibit.alt,
     dateLabel: exhibit.dateLabel ?? '',
   });
   const [published, setPublished] = useState(exhibit.published);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const photo = usePhotoDraft();
   const fileInput = useRef<HTMLInputElement>(null);
-  const wing = exhibit.origin === 'WING';
+  const wing = !exhibit.empty && exhibit.origin === 'WING';
   function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || photo.preparing || photo.error) return;
     const next = fieldsFrom(fields);
     const found = validateExhibitFields(next);
+    if (exhibit.empty && !photo.prepared) {
+      setErrors({file:'Choose a photograph for this frame.'});
+      return;
+    }
     if (Object.keys(found).length) {
       setErrors(found as Record<string, string>);
       return;
@@ -106,7 +110,7 @@ export function ExhibitEditor({ exhibit, busy, onSave, onCancel, showVisibility 
     void onSave({ ...next, ...(wing && showVisibility ? { published } : {}) }, photo.prepared);
   }
   return <form className="studio-edit" onSubmit={submit} noValidate>
-    <Field id={`edit-photo-${exhibit.id}`} label={exhibit.published || wing ? 'Replace photograph' : 'Choose a photograph for this frame'} error={photo.error}>
+    <Field id={`edit-photo-${exhibit.id}`} label={exhibit.published || wing ? 'Replace photograph' : 'Choose a photograph for this frame'} error={photo.error ?? (!photo.prepared ? errors.file : undefined)}>
       <input id={`edit-photo-${exhibit.id}`} ref={fileInput} type="file" accept="image/*" disabled={busy}
         onChange={(event) => void photo.choose(event.target.files?.[0])} />
     </Field>

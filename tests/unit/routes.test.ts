@@ -557,10 +557,10 @@ describe('private routes', () => {
     expect((await deleted.json()).collection.manifest.exhibits[0]).toMatchObject({ id: 'original-0', anchor: 'EXHIBIT_0', published: false });
     const visit = await app.request('/api/collection', { headers: auth });
     expect(visit.status).toBe(200);
-    expect((await visit.json()).collection.manifest.exhibits.map(({ id }: { id: string }) => id)).not.toContain('original-0');
+    expect((await visit.json()).collection.manifest.exhibits[0]).toMatchObject({id:'original-0',empty:true,title:'Empty frame'});
     const gallery = await app.request('/api/exhibits/original-0?view=gallery', json({ updatedAt: version }, 'DELETE'));
     expect(gallery.status).toBe(200);
-    expect((await gallery.json()).collection.manifest.exhibits.map(({ id }: { id: string }) => id)).not.toContain('original-0');
+    expect((await gallery.json()).collection.manifest.exhibits[0]).toMatchObject({id:'original-0',empty:true,published:false});
     expect(state.exhibitDelete).not.toHaveBeenCalled();
     expect(state.remove).not.toHaveBeenCalled();
   });
@@ -571,9 +571,34 @@ describe('private routes', () => {
     const response = await app.request('/api/collection', { headers: auth });
     expect(response.status).toBe(200);
     const { collection } = await response.json();
-    expect(collection.manifest.exhibits).toEqual([expect.objectContaining({ id: 'original-7', published: false, title: 'A Letter for You' })]);
+    expect(collection.manifest.exhibits).toHaveLength(8);
+    expect(collection.manifest.exhibits.at(-1)).toMatchObject({ id: 'original-7', published: false, title: 'A Letter for You' });
     expect(collection.manifest.finale.letterParagraphs).not.toHaveLength(0);
     expect(state.createSignedUrls).not.toHaveBeenCalled();
+  });
+
+  it('keeps an annex wall mount after removal without leaking the archived photo',async()=>{
+    let row={...hungExhibit,alleyIndex:2};
+    state.exhibitFindUnique.mockResolvedValue(row);
+    state.exhibitUpdate.mockImplementation(async ({data})=>row={...row,...data});
+    state.exhibitFindMany.mockImplementation(async ({where})=>where.origin==='ORIGINAL'?originals:[row]);
+    const response=await app.request('/api/exhibits/exhibit-1?view=gallery',json({updatedAt:version},'DELETE'));
+    expect(response.status).toBe(200);
+    expect(state.exhibitDelete).not.toHaveBeenCalled();
+    const {collection}=await response.json();
+    expect(collection.wing.alleys[0].exhibits[0]).toMatchObject({empty:true,published:false,slotIndex:2,title:'Empty frame'});
+    expect(collection.wing.total).toBe(0);
+    expect(collection.wing.alleys[0].remaining).toBe(6);
+    expect(state.archive).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds an empty wall frame only to a real gallery behind authentication',async()=>{
+    const path='/api/galleries/frames';
+    expect((await app.request(path,{method:'POST'})).status).toBe(401);
+    expect((await app.request(path,json({index:99}))).status).toBe(400);
+    state.exhibitFindMany.mockResolvedValueOnce(originals).mockResolvedValueOnce(originals).mockResolvedValueOnce([]);
+    expect((await app.request(path,json({index:-3}))).status).toBe(200);
+    expect(state.exhibitCreate).toHaveBeenCalledWith({data:expect.objectContaining({origin:'ORIGINAL',imagePath:'',published:false,anchor:expect.any(String)})});
   });
 
   it('keeps deleted photos for 30 days without deleting files', async () => {

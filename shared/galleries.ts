@@ -1,3 +1,5 @@
+import { wallMounts } from './wallFrames.js';
+
 export type GalleryRoom = { index: number; name: string; theme: number };
 
 // Positive indexes are rooms beyond the salon. Zero is reserved for the fountain.
@@ -11,6 +13,8 @@ export const fixedRooms: GalleryRoom[] = [
 ];
 
 export function areaForAnchor(anchor: string) {
+  const extra=wallMounts.find(m=>m.anchor===anchor);
+  if (extra) return extra.area;
   if (anchor === 'EXHIBIT_FINALE') return -5;
   const n = Number(anchor.split('_')[1]);
   if ([1,7].includes(n)) return -3;

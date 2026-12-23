@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Exhibit, Prisma } from '@prisma/client';
 import { areaForAnchor, nextRoom, planRooms, type GalleryRoom } from '../shared/galleries.js';
+import { nextWallMount } from '../shared/wallFrames.js';
 import { env } from './env.js';
 import { ApiError } from './http.js';
 import { photoFields, requireVersion } from './recovery.js';
@@ -32,6 +33,29 @@ export async function editRoom(tx: Tx, body: Body) {
   await tx.galleryRoom.upsert({ where:{index}, create:{index,name,theme}, update:{name} });
 }
 
+export const emptyFrame = {
+  title:'Empty frame', caption:'Add a photograph here.', alt:'Empty frame',
+  dateLabel:null, imagePath:'', thumbPath:'', published:false, width:null, height:null, authorId:null,
+};
+
+export async function addWallFrame(tx: Tx, body: Body) {
+  const rows = await tx.exhibit.findMany();
+  const room = (await layout(tx,rows)).find(r=>r.index===body.index);
+  if (!room || room.index===0 || room.index===-5) throw new ApiError(400,'Choose a gallery wall.');
+  const data = {...emptyFrame,slug:'frame-'+randomUUID()};
+  if (room.index<0) {
+    const mount=nextWallMount(room.index,rows.map(r=>r.anchor));
+    if (!mount) throw new ApiError(409,'No clear wall space remains. Add a room to continue this gallery.');
+    const sortOrder=Math.max(0,...rows.map(r=>r.sortOrder))+1;
+    await tx.exhibit.create({data:{...data,origin:'ORIGINAL',anchor:mount.anchor,sortOrder}});
+    return;
+  }
+  const slots=rows.filter(r=>r.alleyIndex===room.index).map(r=>r.slotIndex);
+  const slotIndex=Array.from({length:env.alleyCapacity},(_,i)=>i).find(i=>!slots.includes(i));
+  if (slotIndex===undefined) throw new ApiError(409,'All wall spaces are mounted. Add another room.');
+  await tx.exhibit.create({data:{...data,origin:'WING',alleyIndex:room.index,slotIndex}});
+}
+
 export async function gallerySlot(tx: Tx, requested: unknown) {
   const rows = await tx.exhibit.findMany({orderBy:{sortOrder:'asc'}});
   const rooms = await layout(tx,rows);
@@ -45,7 +69,7 @@ export async function gallerySlot(tx: Tx, requested: unknown) {
       if (slotIndex >= 0) return { originalId:anchors[slotIndex].id,alleyIndex:room.index,slotIndex,newAlley:false };
     } else {
       for (let slotIndex=0;slotIndex<env.alleyCapacity;slotIndex++) {
-        if (!rows.some(r=>r.alleyIndex===room.index && r.slotIndex===slotIndex))
+        if (!rows.some(r=>r.alleyIndex===room.index && r.slotIndex===slotIndex && r.imagePath))
           return {alleyIndex:room.index,slotIndex,newAlley:false};
       }
     }
@@ -86,6 +110,6 @@ export async function movePhoto(tx: Tx, body: Body) {
     await tx.exhibit.create({data:{...content(source),slug:'wing-'+randomUUID(),origin:'WING',alleyIndex,slotIndex}});
   }
   if (destination?.imagePath) await tx.exhibit.update({where:{id:source.id},data:content(destination)});
-  else if (source.origin==='WING') await tx.exhibit.delete({where:{id:source.id}});
-  else await tx.exhibit.update({where:{id:source.id},data:{imagePath:'',thumbPath:'',published:false,width:null,height:null}});
+  else if (source.alleyIndex===0) await tx.exhibit.delete({where:{id:source.id}});
+  else await tx.exhibit.update({where:{id:source.id},data:emptyFrame});
 }

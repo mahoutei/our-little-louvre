@@ -7,7 +7,7 @@ import type { ExhibitPatch, NewExhibitInput, WingSlot } from '../shared/types.js
 import { fieldsFrom, tidyCaption, validateExhibitFields } from '../shared/validation.js';
 import { requestSignIn, memberView, pauseMessageFor, requireMember, requireOpenMuseum, type AppBindings } from './auth.js';
 import { env } from './env.js';
-import { editRoom, gallerySlot, movePhoto } from './galleries.js';
+import { addWallFrame, emptyFrame, editRoom, gallerySlot, movePhoto } from './galleries.js';
 import { ApiError, readJson } from './http.js';
 import { archivePhoto, removedList, requireVersion, restorePhoto } from './recovery.js';
 import { prisma } from './prisma.js';
@@ -223,7 +223,7 @@ app.get('/studio', async (c) => {
   return c.json(await buildStudioData(c.get('member')));
 });
 
-for (const [path, action] of [['/galleries',editRoom],['/galleries/move',movePhoto]] as const) {
+for (const [path, action] of [['/galleries',editRoom],['/galleries/move',movePhoto],['/galleries/frames',addWallFrame]] as const) {
   app.post(path, async c => {
     const body = await readJson<Record<string,unknown>>(c);
     if (!body || typeof body !== 'object') throw new ApiError(400,'Missing gallery details.');
@@ -317,10 +317,11 @@ app.post('/exhibits', async (c) => {
       throw new ApiError(400, 'Choose one of the six Atrium positions.');
     }
     createdSlot = await withExhibitLock(async (tx) => {
-      const existing = await tx.exhibit.findMany({
+      const mounts = await tx.exhibit.findMany({
         where: { origin: 'WING' },
-        select: { alleyIndex: true, slotIndex: true, imagePath: true, thumbPath: true },
+        select: { id:true, alleyIndex: true, slotIndex: true, imagePath: true, thumbPath: true },
       });
+      const existing = mounts.filter(row=>row.imagePath !== '');
       const hung = existing.find((exhibit) => exhibit.imagePath === image.path && exhibit.thumbPath === thumb.path);
       const { alleyIndex, slotIndex } = hung ?? {};
       const retry = alleyIndex != null && slotIndex != null;
@@ -352,8 +353,9 @@ app.post('/exhibits', async (c) => {
       ).length;
       if (!retry) {
         await verifyNewUpload(tx, authId, image.path, thumb.path);
-        if (target.originalId) {
-          await tx.exhibit.update({where:{id:target.originalId},data:{
+        const vacantId = target.originalId ?? mounts.find(row=>row.imagePath==='' && row.alleyIndex===target.alleyIndex && row.slotIndex===target.slotIndex)?.id;
+        if (vacantId) {
+          await tx.exhibit.update({where:{id:vacantId},data:{
             ...fields, dateLabel:fields.dateLabel ?? null, imagePath:image.path, thumbPath:thumb.path, published:true, authorId:member.id,
             width:validDimension(body.width) ?? null,height:validDimension(body.height) ?? null,
           }});
@@ -422,7 +424,8 @@ app.patch('/exhibits/:id', async (c) => {
       });
       const newFiles = files && (files.imagePath !== existing.imagePath || files.thumbPath !== existing.thumbPath) ? files : undefined;
       if (newFiles && authId) await verifyNewUpload(tx, authId, newFiles.imagePath, newFiles.thumbPath);
-      const published = existing.origin === 'ORIGINAL' && files ? true
+      if (!existing.imagePath && !files) throw new ApiError(400,'Choose a photograph for this frame.');
+      const published = (!existing.imagePath || existing.origin === 'ORIGINAL') && files ? true
         : existing.origin === 'WING' && typeof body.published === 'boolean' ? body.published : existing.published;
       await tx.exhibit.update({ where: { id: existing.id }, data: { ...fields, dateLabel: fields.dateLabel ?? null, ...files, published } });
       if (newFiles) await archivePhoto(tx, existing);
@@ -444,10 +447,8 @@ app.delete('/exhibits/:id', async (c) => {
     if (!existing) throw new ApiError(404, 'That photograph is not in the collection.');
     requireVersion(existing, body?.updatedAt);
     await archivePhoto(tx, existing);
-    if (existing.origin === 'ORIGINAL') {
-      await tx.exhibit.update({ where: { id: existing.id }, data: {
-        imagePath: '', thumbPath: '', width: null, height: null, published: false,
-      } });
+    if (existing.origin === 'ORIGINAL' || (existing.alleyIndex ?? 0)>0) {
+      await tx.exhibit.update({ where: { id: existing.id }, data: emptyFrame });
     } else {
       await tx.exhibit.delete({ where: { id: existing.id } });
     }

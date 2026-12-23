@@ -5,6 +5,7 @@ import { Group, Mesh, Quaternion, SRGBColorSpace, Texture, TextureLoader, Vector
 import type { Ray } from 'three';
 import type { AtriumFrameStyle } from '../../shared/types';
 import type { DisplayExhibit, Manifest } from '../exhibits/manifest';
+import { wallMounts } from '../../shared/wallFrames';
 import { hall, modelUrl } from './layout';
 import { sideFrameVisible } from './sightline';
 import { AimLight } from './Scenery';
@@ -17,11 +18,17 @@ export function useFramePlacements(manifest: Manifest | undefined): FramePlaceme
     if (!manifest) return [];
     scene.updateMatrixWorld(true);
     return manifest.exhibits.map((exhibit) => {
+      const mount = wallMounts.find(m=>m.anchor===exhibit.anchor);
       const anchors: import('three').Object3D[] = [];
-      scene.traverse((object) => { if (object.name === exhibit.anchor) anchors.push(object); });
+      scene.traverse((object) => { if (object.name === (mount?.reference ?? exhibit.anchor)) anchors.push(object); });
       if (anchors.length !== 1) throw new Error(`Expected one model anchor for ${exhibit.anchor}.`);
+      const position=anchors[0].getWorldPosition(new Vector3());
+      const orientation=anchors[0].getWorldQuaternion(new Quaternion());
+      if (mount?.z !== undefined) position.z=mount.z;
+      if (mount?.x !== undefined) position.x=mount.x;
+      if (mount?.yaw !== undefined) orientation.setFromAxisAngle(new Vector3(0,1,0),mount.yaw);
       return {
-        exhibit, position: anchors[0].getWorldPosition(new Vector3()), orientation: anchors[0].getWorldQuaternion(new Quaternion()),
+        exhibit, position, orientation,
         finale: exhibit.id === manifest.finale.exhibitId,
       };
     });
@@ -104,7 +111,7 @@ export function ExhibitFrame({ placement, name, onInspect, enabled, size: custom
     <mesh position={[0, 0, 0.071]}><boxGeometry args={[matSize, matSize, 0.014]} /><meshStandardMaterial color="#e4dfd2"
       emissive={daylit ? '#e4dfd2' : '#000000'} emissiveIntensity={0.19} roughness={0.93} /></mesh>
     {exhibit?.published && <PhotoSurface key={exhibit.thumbnailUrl} url={exhibit.thumbnailUrl} size={matSize - size * 0.09} daylit={daylit} />}
-    {!exhibit && <mesh position={[0, 0, 0.082]}>
+    {(!exhibit || exhibit.empty) && <mesh position={[0, 0, 0.082]}>
       <planeGeometry args={[matSize - size * 0.09, matSize - size * 0.09]} />
       <meshStandardMaterial color="#b3a997" emissive="#867862" emissiveIntensity={0.17} roughness={0.95} />
     </mesh>}

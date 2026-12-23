@@ -1,3 +1,4 @@
+import { wallMounts } from '../../shared/wallFrames';
 import type { ExhibitBase, Manifest } from '../../shared/types';
 
 export type DisplayExhibit = ExhibitBase & { anchor?: string };
@@ -25,13 +26,15 @@ export const exhibitImageUrl = (value: unknown, field: string, allowSigned = fal
 export function parseManifest(data: unknown, source: 'sample' | 'private' = 'sample'): Manifest {
   const manifest = record(data);
   const minimum = source === 'private' ? 1 : 8;
-  if (!Array.isArray(manifest.exhibits) || manifest.exhibits.length < minimum || manifest.exhibits.length > 12) {
-    throw new Error(`The collection must contain ${minimum}–12 exhibits.`);
+  const maximum = source==='private' ? 12+wallMounts.length : 12;
+  if (!Array.isArray(manifest.exhibits) || manifest.exhibits.length < minimum || manifest.exhibits.length > maximum) {
+    throw new Error(`The collection must contain ${minimum}–${maximum} exhibits.`);
   }
   const exhibits = manifest.exhibits.map((item): Exhibit => {
-    const { id, anchor, title, caption, alt, thumbnailUrl, imageUrl, dateLabel, published, updatedAt } = record(item);
+    const { id, anchor, title, caption, alt, thumbnailUrl, imageUrl, dateLabel, published, updatedAt, empty } = record(item);
     const exhibitId = requiredText(id, 'exhibit ID');
     return {
+      ...(source==='private' && empty===true && {empty:true}),
       ...(updatedAt ? { updatedAt: requiredText(updatedAt, 'version') } : {}),
       id: exhibitId,
       slug: exhibitId,

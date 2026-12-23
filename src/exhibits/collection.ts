@@ -46,6 +46,7 @@ function wingExhibit(value: unknown, alleyIndex: number, seen: Set<string>): Win
     thumbnailUrl: exhibitImageUrl(item.thumbnailUrl, 'thumbnail', true),
     imageUrl: exhibitImageUrl(item.imageUrl, 'image URL', true),
     published: item.published,
+    ...(item.empty===true && {empty:true}),
     alleyIndex,
     slotIndex,
     ...(optionalText(item.dateLabel, 'date') ? { dateLabel: optionalText(item.dateLabel, 'date') } : {}),
@@ -95,7 +96,7 @@ export function parseCollection(data: unknown): Collection {
   alleys.sort((a, b) => a.index - b.index);
 
   const total = Number(wing.total);
-  const counted = alleys.reduce((sum, alley) => sum + alley.exhibits.length, 0);
+  const counted = alleys.reduce((sum, alley) => sum + alley.exhibits.filter(e=>!e.empty).length, 0);
   if (!Number.isInteger(total) || total !== counted) throw new Error('The New Wing count does not match its frames.');
 
   return {

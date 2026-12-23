@@ -12,9 +12,9 @@ export function PhotoIndex({ manifest, wingRooms, onOpen, galleries = fixedRooms
   onOpen: (exhibit: DisplayExhibit, letter?: boolean) => void;
 }) {
   const finale = manifest.exhibits.find(({ id }) => id === manifest.finale.exhibitId)!;
-  const photos = manifest.exhibits.filter(({ id }) => id !== finale.id);
+  const photos = manifest.exhibits.filter(({ id,published }) => published && id !== finale.id);
   const chapters = galleries.filter(r=>r.index<0 && r.index!==-5);
-  const visible = wingRooms.filter(r=>r.exhibits.length);
+  const visible = wingRooms.map(r=>({...r,exhibits:r.exhibits.filter(e=>e.published)})).filter(r=>r.exhibits.length);
   return (
     <main className="collection-page" id="main-content">
       <header className="collection-heading">
