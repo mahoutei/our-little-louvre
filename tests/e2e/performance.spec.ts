@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { observeWalkthrough } from './walkthrough';
 
 declare global {
   var museumDraws: number;
@@ -20,6 +21,7 @@ test('the phone walkthrough renders on input and goes idle in both rooms', async
   test.setTimeout(100_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
+  await observeWalkthrough(page);
   await page.addInitScript(() => {
     globalThis.museumDraws = 0;
     const prototype = WebGL2RenderingContext.prototype;
@@ -44,6 +46,10 @@ test('the phone walkthrough renders on input and goes idle in both rooms', async
   await expect.poll(() => drawsWhileIdle(page), { timeout: 8000 }).toBe(0);
 
   let before = await drawCount(page);
+  // At the door, all the planted borders are behind the camera.
+  const triangles = await page.evaluate(() => window.museumWalk?.().triangles);
+  expect(triangles).toBeGreaterThan(0);
+  expect(triangles).toBeLessThan(15_000);
   await page.keyboard.down('w');
   try { await expect.poll(() => drawCount(page)).toBeGreaterThan(before); }
   finally { await page.keyboard.up('w'); }

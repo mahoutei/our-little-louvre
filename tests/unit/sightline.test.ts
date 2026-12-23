@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Raycaster, Scene, Vector3 } from 'three';
-import { hasClearSightline } from '../../src/museum/sightline';
+import { hasClearSightline, sideFrameVisible } from '../../src/museum/sightline';
 
 const origin = new Vector3(0, 1.5, 0);
 const target = new Vector3(0, 1.5, -5);
@@ -17,6 +17,15 @@ function wallAt(z: number) {
 }
 
 describe('museum sightlines', () => {
+  it('skips side frames behind stone but keeps a frame as soon as an edge reaches the arch', () => {
+    const frame = { x: -10.7, z: -6.45 };
+    expect(sideFrameVisible({ x: 0, z: 5.6 }, frame, 0.83)).toBe(false);
+    expect(sideFrameVisible({ x: 0, z: -8.62 }, frame, 0.83)).toBe(true);
+    expect(sideFrameVisible({ x: -7, z: 2 }, frame, 0.83)).toBe(true);
+    expect(sideFrameVisible({ x: 0, z: -7.4 }, frame, 0.83)).toBe(true);
+    expect(sideFrameVisible({ x: 0, z: 5.6 }, { x: 10.2, z: -10.45 }, 0.83)).toBe(false);
+  });
+
   it('sees a frame when the path is clear', () => {
     expect(hasClearSightline(new Raycaster(), origin, direction, distance, wallAt(-12))).toBe(true);
   });

@@ -5,6 +5,7 @@ import { AdditiveBlending, CanvasTexture, SRGBColorSpace, Color, DoubleSide, Flo
 import type { Camera } from 'three';
 import { afternoonSun, courtyardSun } from './Scenery';
 import { approachUrns, cypresses } from './layout';
+import { prepareVisibleInstances } from './visibleInstances';
 import architecture from './architecture.json';
 
 const { basin, planterRadius, planterRows, planterX, standRows, standX } = architecture.garden;
@@ -207,9 +208,11 @@ type Placement = { at: XYZ; scale: XYZ; rotation?: XYZ; color?: string };
 
 function GardenInstances({ name, items, children, light = false, castShadow = false }: { name: string; items: Placement[]; children: ReactNode; light?: boolean; castShadow?: boolean }) {
   const instances = useRef<InstancedMesh>(null);
+  const prepare = useRef<ReturnType<typeof prepareVisibleInstances> | null>(null);
   useLayoutEffect(() => {
     const batch = instances.current;
     if (!batch) return;
+    batch.count = items.length;
     const object = new Object3D();
     const color = new Color();
     for (const [index, item] of items.entries()) {
@@ -224,7 +227,12 @@ function GardenInstances({ name, items, children, light = false, castShadow = fa
     batch.instanceMatrix.needsUpdate = true;
     if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
     batch.computeBoundingSphere();
-  }, [items]);
+    // The light shaders expand their vertices outside the geometry bounds.
+    prepare.current = light ? null : prepareVisibleInstances(batch);
+  }, [items, light]);
+  useFrame(({ camera, gl }) => {
+    prepare.current?.(camera, castShadow && gl.shadowMap.needsUpdate);
+  }, -0.5);
   return <instancedMesh name={name} renderOrder={light ? 2 : 0} frustumCulled={!light} castShadow={castShadow}
     raycast={light ? ignoreLight : InstancedMesh.prototype.raycast} ref={instances} args={[undefined, undefined, items.length]}>{children}</instancedMesh>;
 }

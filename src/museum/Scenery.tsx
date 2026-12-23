@@ -38,7 +38,8 @@ export function AimLight({ position, target, color, intensity, angle, distance, 
 }
 
 function Sky() {
-  return <mesh renderOrder={-10}>
+  // Let opaque architecture reject hidden sky fragments before cloud shading.
+  return <mesh renderOrder={10}>
     <sphereGeometry args={[90, 32, 18]} />
     <shaderMaterial side={DoubleSide} depthWrite={false} uniforms={skyUniforms} vertexShader={`
       varying vec3 direction;

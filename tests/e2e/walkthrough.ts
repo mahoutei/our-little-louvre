@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-type WalkSnapshot = { x: number; z: number; frames: number; fountain: boolean; sunlit: boolean };
+type WalkSnapshot = { x: number; z: number; frames: number; triangles: number; fountain: boolean; sunlit: boolean };
 
 declare global {
   interface Window {
@@ -26,7 +26,7 @@ export async function observeWalkthrough(page: Page) {
         onCommitFiberRoot: (_renderer: unknown, root: { containerInfo?: { getState: () => {
           camera: { position: { x: number; z: number } };
           scene: { isScene?: boolean; getObjectByName(name: string): unknown };
-          gl: { render: (scene: unknown, camera: unknown) => void };
+          gl: { render: (scene: unknown, camera: unknown) => void; info: { render: { triangles: number } } };
         } } }) => {
           const store = root.containerInfo;
           if (typeof store?.getState !== 'function') return;
@@ -41,7 +41,7 @@ export async function observeWalkthrough(page: Page) {
           };
           window.museumWalk = () => {
             const { camera, scene } = store.getState();
-            return { x: camera.position.x, z: camera.position.z, frames,
+            return { x: camera.position.x, z: camera.position.z, frames, triangles: state.gl.info.render.triangles,
               fountain: Boolean(scene.getObjectByName('Fountain water')),
               sunlit: Boolean(scene.getObjectByName('Skylight rays') && scene.getObjectByName('Luminous petals')) };
           };

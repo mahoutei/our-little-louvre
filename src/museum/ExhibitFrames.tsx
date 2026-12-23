@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
-import { Quaternion, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three';
+import { Group, Mesh, Quaternion, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three';
 import type { Ray } from 'three';
 import type { AtriumFrameStyle } from '../../shared/types';
 import type { DisplayExhibit, Manifest } from '../exhibits/manifest';
-import { modelUrl } from './layout';
+import { hall, modelUrl } from './layout';
+import { sideFrameVisible } from './sightline';
 import { AimLight } from './Scenery';
 
 export type FramePlacement = { exhibit: DisplayExhibit; position: Vector3; orientation: Quaternion; finale: boolean };
@@ -82,9 +84,17 @@ export function ExhibitFrame({ placement, name, onInspect, enabled, size: custom
   const size = customSize ?? (finale ? 2.38 : 1.66);
   const edge = size / 2;
   const matSize = size - (finale ? 0.064 : 0.042);
+  const group = useRef<Group>(null);
+  const inSideGallery = customSize === undefined && Math.abs(position.x) > hall.halfWidth;
+  useFrame(({ camera }) => {
+    if (!inSideGallery || !group.current) return;
+    const visible = sideFrameVisible(camera.position, position, edge);
+    // Keep the spotlight and its target active so light through the arch never pops.
+    for (const part of group.current.children) if (part instanceof Mesh) part.visible = visible;
+  }, -0.5);
 
   const stone = style === 'limestone';
-  return <group name={name} position={position} quaternion={orientation} onClick={onInspect ? (event) => {
+  return <group ref={group} name={name} position={position} quaternion={orientation} onClick={onInspect ? (event) => {
     event.stopPropagation();
     if (enabled(event.ray, event.point, name, orientation)) onInspect();
   } : undefined}>
