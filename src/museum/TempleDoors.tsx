@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
 import { RoundedBox } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
+import { CanvasTexture, SRGBColorSpace } from 'three';
 import type { Group, SpotLight } from 'three';
 import { gsap } from '../motion';
 import { entranceZ, temple } from './layout';
@@ -41,10 +42,64 @@ export function openTempleDoors(
   };
 }
 
+// Each leaf uses the same relief map. A bright edge catches the portico light.
+function bronzePanel() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  ctx.translate(256, 256);
+  const bronze = ctx.createRadialGradient(0, 0, 65, 0, 0, 317);
+  bronze.addColorStop(0, '#8d6441');
+  bronze.addColorStop(0.75, '#56382c');
+  bronze.addColorStop(1, '#301f1c');
+  ctx.fillStyle = bronze;
+  ctx.fillRect(-256, -256, 512, 512);
+  const gold = ctx.createLinearGradient(-150, -180, 155, 210);
+  ['#af7845', '#ffe3a2', '#b8864e', '#f8d289', '#9b6331'].forEach((c, i) => gold.addColorStop(i / 4, c));
+  ctx.strokeStyle = ctx.fillStyle = gold;
+  ctx.shadowColor = '#160b09';
+  ctx.shadowOffsetY = 3;
+  ctx.shadowBlur = 3;
+  ctx.lineWidth = 3;
+  for (const r of [210, 242]) ctx.strokeRect(-r, -r, r * 2, r * 2);
+  for (let side = 0; side < 4; side++) {
+    for (let x = -210; x < 210; x += 42) {
+      ctx.beginPath();
+      ctx.moveTo(x, -217);
+      ctx.lineTo(x + 31, -217);
+      ctx.lineTo(x + 31, -235);
+      ctx.lineTo(x + 10, -235);
+      ctx.lineTo(x + 10, -226);
+      ctx.lineTo(x + 22, -226);
+      ctx.stroke();
+    }
+    ctx.rotate(Math.PI / 2);
+  }
+  for (const r of [38, 49, 152, 162]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 32; i++) {
+    const tip = i % 2 ? 104 : 143;
+    ctx.beginPath();
+    ctx.moveTo(0, -53);
+    ctx.quadraticCurveTo(13, -77, 0, -tip);
+    ctx.quadraticCurveTo(-13, -77, 0, -53);
+    ctx.fill();
+    ctx.rotate(Math.PI / 16);
+  }
+  const relief = new CanvasTexture(canvas);
+  relief.colorSpace = SRGBColorSpace;
+  return relief;
+}
+
 export function TempleDoors({ unlocking, thresholdLight, onOpened }: {
   unlocking: boolean; thresholdLight: RefObject<SpotLight | null>; onOpened: () => void;
 }) {
   const invalidate = useThree((state) => state.invalidate);
+  const panel = useMemo(bronzePanel, []);
+  useEffect(() => () => panel.dispose(), [panel]);
   const left = useRef<Group>(null);
   const right = useRef<Group>(null);
 
@@ -55,6 +110,10 @@ export function TempleDoors({ unlocking, thresholdLight, onOpened }: {
   }, [invalidate, onOpened, thresholdLight, unlocking]);
 
   return <group position={[0, 0, entranceZ + 0.05]}>
+    <mesh position={[0, doorHeight / 2, -0.12]}>
+      <planeGeometry args={[doorHalfWidth * 2, doorHeight]} />
+      <meshBasicMaterial color="#fff1bd" toneMapped={false} />
+    </mesh>
     {[-1, 1].map((side) => {
       const width = doorHalfWidth - 0.028;
       const center = -side * width / 2;
@@ -71,7 +130,8 @@ export function TempleDoors({ unlocking, thresholdLight, onOpened }: {
           </mesh>
           <mesh position={[0, 0, 0.014]}>
             <boxGeometry args={[width - 0.29, 0.92, 0.034]} />
-            <meshStandardMaterial color="#624b39" metalness={0.5} roughness={0.48} />
+            <meshStandardMaterial map={panel} bumpMap={panel} bumpScale={0.012}
+              emissiveMap={panel} emissive="#ffc380" emissiveIntensity={0.23} metalness={0.35} roughness={0.55} />
           </mesh>
         </group>)}
         <group position={[latch, 1.32, 0.076]}>

@@ -9,7 +9,8 @@ import { TempleDoors } from './TempleDoors';
 import { useSurfaceDetail } from './SurfaceDetail';
 
 export const afternoonSun = new Vector3(-22, 31, 14);
-const skyUniforms = { sunDirection: { value: afternoonSun.clone().normalize() } };
+export const courtyardSun = new Vector3(-24, 18, 13);
+const skyUniforms = { sunDirection: { value: courtyardSun.clone().normalize() } };
 
 export function Architecture({ room, scene }: { room: Room; scene: Object3D }) {
   const invalidate = useThree((state) => state.invalidate);
@@ -42,8 +43,8 @@ function Sky() {
     <shaderMaterial side={DoubleSide} depthWrite={false} uniforms={skyUniforms} vertexShader={`
       varying vec3 direction;
       void main() {
-        direction = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        direction = position;
+        gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
       }
     `} fragmentShader={`
       varying vec3 direction;
@@ -57,14 +58,17 @@ function Sky() {
       }
       void main() {
         vec3 d = normalize(direction);
-        float t = smoothstep(-0.04, 0.85, d.y);
-        vec3 sky = mix(vec3(0.96, 0.75, 0.55), vec3(0.45, 0.64, 0.78), t);
-        float glow = pow(max(0.0, dot(d, sunDirection)), 8.0);
-        sky += glow * vec3(0.18, 0.11, 0.05);
-        vec2 cloudUV = vec2(atan(d.x, -d.z) * 4.4, d.y * 20.0);
-        float clouds = noise(cloudUV) * 0.56 + noise(cloudUV * 2.12) * 0.27 + noise(cloudUV * 4.28) * 0.12;
-        float haze = 1.0 - smoothstep(0.1, 0.65, d.y);
-        sky = mix(sky, vec3(1.0, 0.90, 0.78), smoothstep(0.45, 0.74, clouds) * haze * 0.45);
+        float t = smoothstep(0.0, 0.74, d.y);
+        vec3 sky = mix(vec3(1.0, 0.71, 0.48), vec3(0.18, 0.52, 0.79), sqrt(t));
+        float facing = max(dot(d, sunDirection), 0.0);
+        float west = smoothstep(-0.25, 0.95, -d.x);
+        sky += vec3(0.22, 0.12, 0.05) * west * (1.0 - t);
+        vec2 p = d.xz / max(0.08, d.y + 0.14) * vec2(2.1, 3.4);
+        float clouds = noise(p) * 0.50 + noise(p * 2.14) * 0.23 + noise(p * 4.3) * 0.15 + noise(p * 9.0) * 0.08 + noise(p * 22.0) * 0.04;
+        float haze = smoothstep(0.01, 0.18, d.y) * (1.0 - smoothstep(0.55, 0.94, d.y));
+        vec3 cloud = mix(vec3(1.0, 0.81, 0.68), vec3(1.0, 0.98, 0.87), t + 0.25 * west);
+        sky = mix(sky, cloud, smoothstep(0.43, 0.69, clouds) * haze * 0.83);
+        sky += vec3(1.0, 0.78, 0.41) * (0.52 * pow(facing, 12.0) + 0.9 * pow(facing, 180.0));
         gl_FragColor = vec4(sky, 1.0);
       }
     `} />
@@ -75,13 +79,14 @@ export function CourtyardLight({ unlocking, onDoorOpened }: { unlocking: boolean
   const thresholdLight = useRef<SpotLight>(null);
   return <>
     <Sky />
-    <hemisphereLight color="#c5d9e8" groundColor="#a88a6c" intensity={0.72} />
-    <directionalLight color="#ffd4a2" position={afternoonSun} intensity={1.35} castShadow
+    <hemisphereLight color="#c1dcff" groundColor="#ffc890" intensity={1.09} />
+    <directionalLight color="#ffe0ad" position={courtyardSun} intensity={2.52} castShadow
       shadow-mapSize={[1024, 1024]} shadow-camera-left={-37} shadow-camera-right={37}
-      shadow-camera-top={29} shadow-camera-bottom={-29} shadow-camera-far={110} shadow-normalBias={0.055} />
-    {[-16, -8, 0, 8, 16].map((x) => <AimLight key={x} position={[x, 0.6, -12.6]} target={[x, 6.8, -16.5]} color="#ffbd76" intensity={55} angle={0.63} distance={20} />)}
+      shadow-camera-top={29} shadow-camera-bottom={-29} shadow-camera-far={110} shadow-normalBias={0.06} shadow-bias={-0.00065} shadow-radius={1.3} />
+    {[-3.15, 3.15].map(x => <AimLight key={x} position={[x, 0.25, 4.25]} target={[x, 3.2, 2.5]}
+      color="#ffb764" intensity={21} angle={0.65} distance={6.2} />)}
     <AimLight ref={thresholdLight} position={[0, 2.7, entranceZ - 1.6]} target={[0, 0.4, entranceZ + 3]} color="#ffb66b" intensity={111} angle={0.76} distance={14} />
-    <AimLight position={[-1.25, 3.7, 5.2]} target={[0, 1.2, entranceZ]} color="#ffd1a0" intensity={45} angle={0.7} distance={8} />
+    <AimLight position={[-1.25, 3.7, 5.2]} target={[0, 1.2, entranceZ]} color="#ffd1a0" intensity={32} angle={0.82} distance={8} />
     <TempleDoors unlocking={unlocking} thresholdLight={thresholdLight} onOpened={onDoorOpened} />
   </>;
 }

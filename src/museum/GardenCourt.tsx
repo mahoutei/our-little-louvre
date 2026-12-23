@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { AdditiveBlending, CanvasTexture, SRGBColorSpace, Color, DoubleSide, Float32BufferAttribute, Frustum, InstancedMesh, LatheGeometry, Matrix4, Object3D, ShaderMaterial, Vector2, Vector3 } from 'three';
 import type { Camera } from 'three';
-import { afternoonSun } from './Scenery';
+import { afternoonSun, courtyardSun } from './Scenery';
+import { approachUrns, cypresses } from './layout';
 import architecture from './architecture.json';
 
 const { basin, planterRadius, planterRows, planterX, standRows, standX } = architecture.garden;
@@ -204,7 +205,7 @@ function GardenFountain({ active }: { active: boolean }) {
 type XYZ = [number, number, number];
 type Placement = { at: XYZ; scale: XYZ; rotation?: XYZ; color?: string };
 
-function GardenInstances({ name, items, children }: { name: string; items: Placement[]; children: ReactNode }) {
+function GardenInstances({ name, items, children, light = false, castShadow = false }: { name: string; items: Placement[]; children: ReactNode; light?: boolean; castShadow?: boolean }) {
   const instances = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
     const batch = instances.current;
@@ -224,8 +225,7 @@ function GardenInstances({ name, items, children }: { name: string; items: Place
     if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
     batch.computeBoundingSphere();
   }, [items]);
-  const light = items === planting.halos || items === rays;
-  return <instancedMesh name={name} renderOrder={light ? 2 : 0} frustumCulled={items !== rays}
+  return <instancedMesh name={name} renderOrder={light ? 2 : 0} frustumCulled={!light} castShadow={castShadow}
     raycast={light ? ignoreLight : InstancedMesh.prototype.raycast} ref={instances} args={[undefined, undefined, items.length]}>{children}</instancedMesh>;
 }
 
@@ -315,10 +315,22 @@ function Skylight({ mountedSlots }: { mountedSlots: readonly number[] }) {
       <planeGeometry args={[512 / 48, 1024 / 48]} />
       <meshBasicMaterial map={map} transparent depthWrite={false} toneMapped={false} />
     </mesh>
-    <GardenInstances name="Skylight rays" items={rays}>
+    <Sunbeams />
+  </>;
+}
+
+const porticoUniforms = { slope: { value: courtyardSun.clone().divideScalar(courtyardSun.y) } };
+const porticoRays: Placement[] = [
+  [-0.8, 6.6, 1.4, 6], [0.6, 6.4, 0.52, 5.8], [3.5, 6.7, 1.75, 6.3],
+  [1.5, 12, 2.2, 7], [3.4, 12.4, 0.8, 7],
+].map(([x, z, width, height]) => ({ at: [x, 0, z], scale: [width, height, 1] }));
+
+function Sunbeams({ outside = false }: { outside?: boolean }) {
+  return (
+    <GardenInstances light name={outside ? "Portico rays" : "Skylight rays"} items={outside ? porticoRays : rays}>
       <planeGeometry />
       <shaderMaterial transparent depthWrite={false} side={DoubleSide} forceSinglePass blending={AdditiveBlending}
-        uniforms={rayUniforms} vertexShader={`
+        uniforms={outside ? porticoUniforms : rayUniforms} vertexShader={`
           uniform vec3 slope;
           varying vec2 vUv;
           varying float distanceToEye;
@@ -344,10 +356,10 @@ function Skylight({ mountedSlots }: { mountedSlots: readonly number[] }) {
           }
         `} />
     </GardenInstances>
-  </>;
+  );
 }
 
-function gardenPlanting() {
+function gardenPlanting(urns: Placement[], outside = false) {
   const pads: Placement[] = [];
   const foliage: Placement[] = [];
   const greens = ['#43673a', '#607b42', '#718a4e', '#365e42', '#58754d'];
@@ -375,7 +387,7 @@ function gardenPlanting() {
     [-1.24, 0.34, 0.24], [-0.88, 0.50, 0.18], [-1.22, -0.08, 0.16], [-0.75, -1.14, 0.21], [-0.41, -1.32, 0.16],
     [0.86, -0.64, 0.20], [1.18, -0.86, 0.24], [1.30, -0.44, 0.14], [0.29, 0.99, 0.23], [0.64, 1.20, 0.18], [0.94, 0.88, 0.19],
   ];
-  lilySpots.forEach(([dx, dz, size], index) => {
+  if (!outside) lilySpots.forEach(([dx, dz, size], index) => {
     const x = basin.x + dx;
     const z = basin.z + dz;
     const swivel = 2.4 * index;
@@ -406,7 +418,9 @@ function gardenPlanting() {
   return { pads, foliage, petals, halos };
 }
 
-const planting = gardenPlanting();
+const indoorPlanting = gardenPlanting(urns);
+const outdoorUrns: Placement[] = approachUrns.map(({ x, z }) => ({ at: [x / 1.2, 0, z / 1.2], scale: [1, 1, 1] }));
+const outdoorPlanting = gardenPlanting(outdoorUrns, true);
 const ignoreLight = () => {};
 
 function petalLight(shader: { fragmentShader: string }) {
@@ -414,7 +428,8 @@ function petalLight(shader: { fragmentShader: string }) {
     '#include <color_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.43;');
 }
 
-function GardenPlants() {
+function GardenPlants({ outside = false }: { outside?: boolean }) {
+  const planting = outside ? outdoorPlanting : indoorPlanting;
   const urn = useMemo(() => carvedStone([
     [0.22, -0.006, 0.77], [0.25, 0.028, 0.93], [0.25, 0.077], [0.22, 0.095, 0.8],
     [0.18, 0.102, 0.86], [0.18, 0.165], [0.25, 0.198], [0.315, 0.248, 0.94],
@@ -425,20 +440,20 @@ function GardenPlants() {
   useEffect(() => () => urn.dispose(), [urn]);
 
   return <>
-    <GardenInstances name="Garden urns" items={urns}>
+    <GardenInstances name="Garden urns" items={outside ? outdoorUrns : urns} castShadow={outside}>
       <primitive object={urn} attach="geometry" /><meshStandardMaterial vertexColors roughness={0.85} />
     </GardenInstances>
-    <GardenInstances name="Lily pads" items={planting.pads}>
+    {!outside && <GardenInstances name="Lily pads" items={planting.pads}>
       <circleGeometry args={[1, 21, 0.23, Math.PI * 2 - 0.45]} /><meshStandardMaterial roughness={0.44} />
-    </GardenInstances>
-    <GardenInstances name="Garden foliage" items={planting.foliage}>
+    </GardenInstances>}
+    <GardenInstances name="Garden foliage" castShadow={outside} items={planting.foliage}>
       <sphereGeometry args={[1, 8, 5]} /><meshStandardMaterial emissive="#315623" emissiveIntensity={0.47} roughness={0.62} />
     </GardenInstances>
     <GardenInstances name="Luminous petals" items={planting.petals}>
       <sphereGeometry args={[1, 10, 7]} />
       <meshStandardMaterial roughness={0.54} emissive="#ffbc73" emissiveIntensity={0.12} onBeforeCompile={petalLight} />
     </GardenInstances>
-    <GardenInstances name="Flower glow" items={planting.halos}>
+    <GardenInstances light name="Flower glow" items={planting.halos}>
       <planeGeometry />
       <shaderMaterial transparent depthWrite={false} blending={AdditiveBlending}
         vertexShader={`
@@ -460,6 +475,90 @@ function GardenPlants() {
           }
         `} />
     </GardenInstances>
+  </>;
+}
+
+// One irregular evergreen crown, rotated and scaled for the entire avenue.
+function cypressCrown() {
+  const profile = Array.from({ length: 27 }, (_, i) => {
+    const t = i / 26;
+    return 1.06 * (1 - t ** 1.45) * (1 - Math.exp(-17 * t)) * (1 - 0.32 * t);
+  });
+  const geometry = new LatheGeometry(profile.map((radius, i) => new Vector2(radius, 0.035 + 0.965 * i / (profile.length - 1))), 28);
+  const positions = geometry.getAttribute('position');
+  const colors = [];
+  for (let i = 0; i < positions.count; i++) {
+    const seed = i % (positions.count - profile.length);
+    const jitter = Math.sin(seed * 93.45) * Math.sin(seed * 11.07);
+    const y = positions.getY(i);
+    const width = 1 + 0.14 * jitter;
+    positions.setXYZ(i, positions.getX(i) * width, y + 0.015 * jitter, positions.getZ(i) * width);
+    const shade = 0.51 + 0.49 * y + 0.33 * jitter;
+    colors.push(shade, shade, shade);
+  }
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// Small, upward strokes break up the large silhouettes without modelling each leaf.
+function cypressLeaves() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#bababa';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 1; i <= 7200; i++) {
+    const x = (i * 137.51) % 256;
+    const y = (i * 71.19 + 33 * Math.cos(i)) % 256;
+    ctx.strokeStyle = ['#888', '#b9b9b9', '#fff', '#ddd'][i % 4];
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 2 * Math.sin(i), y - 4);
+    ctx.stroke();
+  }
+  return new CanvasTexture(canvas);
+}
+
+const shadows: Placement[] = [...approachUrns, ...cypresses].map(p => {
+  const width = 'height' in p ? 2.6 : 1.43;
+  return { at: [p.x, 0.016, p.z], scale: [width, width, 1], rotation: [-Math.PI / 2, 0, 0] };
+});
+
+const crowns: Placement[] = cypresses.map(({ x, z, height }, i) => ({
+  at: [x, 0, z], scale: [1, height, 1], rotation: [0, i * 2.4, 0], color: ['#507453', '#698445', '#416b56'][i % 3],
+}));
+const trunks: Placement[] = cypresses.map(({ x, z }) => ({ at: [x, 0.4, z], scale: [0.18, 0.8, 0.18] }));
+
+export function TempleGarden() {
+  const crown = useMemo(cypressCrown, []);
+  const leaves = useMemo(cypressLeaves, []);
+  useEffect(() => () => { crown.dispose(); leaves.dispose(); }, [crown, leaves]);
+  return <>
+    <GardenInstances name="Plant shadows" items={shadows}>
+      <planeGeometry />
+      <shaderMaterial transparent depthWrite={false} vertexShader={`
+        varying vec2 offset;
+        void main() {
+          offset = uv - 0.5;
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        }
+      `} fragmentShader={`
+        varying vec2 offset;
+        void main() {
+          gl_FragColor = vec4(0.09, 0.065, 0.05, 0.68 * (1.0 - smoothstep(0.09, 0.5, length(offset))));
+        }
+      `} />
+    </GardenInstances>
+    <GardenInstances name="Cypresses" items={crowns} castShadow>
+      <primitive object={crown} attach="geometry" />
+      <meshStandardMaterial vertexColors roughness={0.96} map={leaves} />
+    </GardenInstances>
+    <GardenInstances name="Cypress trunks" items={trunks} castShadow>
+      <cylinderGeometry args={[0.8, 1, 10]} /><meshStandardMaterial color="#674a34" />
+    </GardenInstances>
+    <group scale={1.2}><GardenPlants outside /></group>
+    <Sunbeams outside />
   </>;
 }
 

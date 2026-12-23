@@ -15,11 +15,20 @@ const footprint = (x: number, z: number, halfWidth: number, halfDepth = halfWidt
   wall(x - halfWidth, x + halfWidth, z - halfDepth, z + halfDepth)
 );
 
+export const approachUrns = [-1, 1].flatMap(side => [9, 13.6, 18.2, 22.8].map(z => ({ x: side * 2.9, z })));
+export const cypresses = [-1, 1].flatMap(side => [
+  [7.2, 6, 6.2], [9.4, 4.8, 4.6], [11.3, 4, 5.2], [7.6, 12.2, 5.6], [7.6, 18.2, 6.7],
+  [7.6, 24.2, 5.8], [7.6, 30.2, 6.5], [8, -6, 6.2], [11, -10, 7], [14, -10, 5.8],
+  [18, -10, 7.4], [21, -10, 6.5], [24, -10, 5.8],
+].map(([x, z, height]) => ({ x: side * x, z, height })));
+
 export const courtyard = {
   spawn: { x: -1.2, z: 23.2, yaw: -0.06, pitch: 0.115 },
   walls: [
     wall(-35.5, -34.5, -19, 37.5), wall(34.5, 35.5, -19, 37.5),
     wall(-35.5, 35.5, 37, 37.5), wall(-35.5, 35.5, -19, -18),
+    ...approachUrns.map(({ x, z }) => footprint(x, z, 0.56)),
+    ...cypresses.map(({ x, z }) => footprint(x, z, 0.78)),
     ...temple.columnX.map((x) => footprint(x, temple.columnZ, temple.columnRadius)),
     wall(-temple.halfWidth, temple.halfWidth, temple.backZ, entranceZ + 0.06),
   ],

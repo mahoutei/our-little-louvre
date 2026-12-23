@@ -3,6 +3,14 @@ import { clearInput, createInput, moveOnFloor, movementVector } from '../../src/
 import { courtyard, entranceZ, gallery, isAtEntrance } from '../../src/museum/layout';
 
 describe('walking', () => {
+  it.each([-1, 1])('keeps the approach open and blocks the planted border on side %s', (side) => {
+    const walk = (x: number, z: number, distance: number) =>
+      moveOnFloor({ x: x * side, z }, { x: 0, z: -distance }, courtyard.walls).z;
+    expect(walk(0.9, 26, 21)).toBeCloseTo(5);
+    expect(walk(2.9, 11, 4)).toBeGreaterThan(9);
+    expect(walk(7.2, 10, 6)).toBeGreaterThan(6);
+  });
+
   it('normalizes a diagonal and rotates it with the camera', () => {
     const input = createInput();
     input.keys.add('KeyW');

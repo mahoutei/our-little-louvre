@@ -10,7 +10,7 @@ import type { DisplayExhibit, Manifest } from '../exhibits/manifest';
 import { Icon } from '../Icons';
 import { ExhibitFrame, useFramePlacements } from './ExhibitFrames';
 import type { FramePlacement } from './ExhibitFrames';
-import { GardenCourt } from './GardenCourt';
+import { GardenCourt, TempleGarden } from './GardenCourt';
 import { doorPose, isAtEntrance, isNearEntrance, modelUrl, rooms } from './layout';
 import type { Pose, Room } from './layout';
 import { clearInput, createInput, EYE_HEIGHT, movementVector, moveOnFloor, WALK_SPEED } from './movement';
@@ -63,6 +63,7 @@ const EMPTY_OVERFLOW_ROOMS: readonly WingAlley[] = [];
 
 function World({ room, input, active, revealing, onRevealEnd, reset, doorRequest, unlocking, onDoorProximity, onUnlock, target, setTarget, onReady, onDoorOpened, inspectTarget, canManageFrames, onFailure, frames = EMPTY_FRAMES, atrium = EMPTY_ATRIUM, wingFrames = EMPTY_WING_FRAMES, overflowRooms = EMPTY_OVERFLOW_ROOMS }: Omit<RoomProps, 'wingRooms'> & { frames?: FramePlacement[]; atrium?: AtriumPlacement[]; wingFrames?: WingPlacement[]; overflowRooms?: readonly WingAlley[] }) {
   const { camera, gl, size, invalidate } = useThree();
+  const portrait = size.height > 0 ? Math.max(0, 1 - size.width / size.height) : 0;
   const { scene: building } = useGLTF(modelUrl(room), false);
   const canvas = gl.domElement;
   const initialPose = room === 'courtyard' ? doorPose : rooms[room].spawn;
@@ -121,8 +122,7 @@ function World({ room, input, active, revealing, onRevealEnd, reset, doorRequest
   useLayoutEffect(() => { placePlayer(initialPose); }, [initialPose, placePlayer, reset]);
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera) || size.height <= 0) return;
-    const aspect = size.width / size.height;
-    camera.fov = WALKTHROUGH_FOV + Math.max(0, 1 - aspect) * 32;
+    camera.fov = WALKTHROUGH_FOV + portrait * 32;
     camera.updateProjectionMatrix();
     invalidate();
   }, [camera, invalidate, size.width, size.height]);
@@ -173,7 +173,9 @@ function World({ room, input, active, revealing, onRevealEnd, reset, doorRequest
       revealStart.current ??= now;
       const t = Math.min(1, (now - revealStart.current) / 4500);
       const wide = (1 + Math.cos(Math.PI * t)) / 2;
-      camera.position.set(from.x * wide, EYE_HEIGHT + 0.8 * wide, doorPose.z + (from.z - doorPose.z) * wide);
+      // Leave space for the colonnade and trees at the sides of a portrait reveal.
+      const pullback = portrait * 11;
+      camera.position.set(from.x * wide, EYE_HEIGHT + 0.8 * wide, doorPose.z + (from.z + pullback - doorPose.z) * wide);
       camera.rotation.set(doorPose.pitch + (from.pitch - doorPose.pitch) * wide, from.yaw * wide, 0, 'YXZ');
       if (t === 1) onRevealEnd();
       else invalidate();
@@ -240,6 +242,7 @@ function World({ room, input, active, revealing, onRevealEnd, reset, doorRequest
   return <>
     <group ref={architecture}>
       <Architecture room={room} scene={building} />
+      {room === 'courtyard' && <TempleGarden />}
       {room === 'gallery' && <>
         <GardenCourt active={active} mountedSlots={mountedSlots} />
         {atrium.map((placement) => <ExhibitFrame key={placement.slotIndex} name={frameName(placement.slotIndex)} placement={placement}
