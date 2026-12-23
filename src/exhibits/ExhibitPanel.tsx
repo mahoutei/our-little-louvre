@@ -30,7 +30,7 @@ export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, fo
   const [failedImage, setFailedImage] = useState<{ full: string; fallback?: string }>();
   const imageSource = failedImage?.full === exhibit.imageUrl ? failedImage.fallback : exhibit.imageUrl;
   const editVersion = useRef(exhibit.updatedAt);
-  const [mode, setMode] = useState<'view' | 'edit' | 'remove'>('view');
+  const [mode, setMode] = useState<'view' | 'edit' | 'remove' | 'removeFrame'>('view');
   const [editor, setEditor] = useState<typeof import('./ExhibitEditor')>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -109,17 +109,17 @@ export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, fo
       <div className="dialog-content" ref={content}>
         {mode !== 'view' ? (
           <div className="exhibit-form">
-            <h2 id="exhibit-title" ref={title} tabIndex={-1}>{mode === 'edit' ? (exhibit.empty?'Add photo':'Edit photo') : 'Remove this photo?'}</h2>
+            <h2 id="exhibit-title" ref={title} tabIndex={-1}>{mode === 'edit' ? (exhibit.empty?'Add photo':'Edit photo') : mode==='removeFrame' ? 'Remove this empty frame?' : 'Remove this photo?'}</h2>
             {mode === 'edit' ? editor ? (
               <editor.ExhibitEditor exhibit={exhibit} busy={busy} showVisibility={false} onCancel={() => exhibit.empty ? onClose() : show('view')}
                 onSave={(patch, photo) => changePhoto((token) => editor.savePhoto(token, exhibit.id, { ...patch, updatedAt: editVersion.current }, photo, 'gallery'))} />
             ) : <p role="status">Opening the photo editor…</p> : <>
-              <p>{exhibit.title} will be taken down. The frame stays in place. You can restore it in Private studio for 30 days.{letter ? ' The final letter will still be available.' : ''}</p>
+              {mode==='removeFrame' ? <p>You can add a frame here again from the museum map.</p> : <p>{exhibit.title} will be taken down. The frame stays in place. You can restore it in Private studio for 30 days.{letter ? ' The final letter will still be available.' : ''}</p>}
               <div className="button-row">
-                <button type="button" className="button button--outline" disabled={busy} onClick={() => show('view')}>Keep photo</button>
+                <button type="button" className="button button--outline" disabled={busy} onClick={() => show('view')}>{mode==='removeFrame'?'Keep frame':'Keep photo'}</button>
                 <button type="button" className="button button--danger" disabled={busy}
                   onClick={() => void changePhoto(async (token) => {
-                    const result = await api.deleteExhibit(token, exhibit.id, 'gallery', editVersion.current);
+                    const result = mode==='removeFrame' ? await api.removeWallFrame(token,exhibit.id,editVersion.current) : await api.deleteExhibit(token, exhibit.id, 'gallery', editVersion.current);
                     return parseCollection(result.collection);
                   }, true)}>{busy ? 'Removing…' : 'Confirm removal'}</button>
               </div>
@@ -148,6 +148,8 @@ export function ExhibitPanel({ exhibit, letter, letterTitle, startWithLetter, fo
               <p>{exhibit.caption}</p>
               {letter && <button className="button button--gold" onClick={() => setShowLetter(true)}><Icon name="letter" /> Read the letter</button>}
               {photoEditing && exhibit.empty && <button className="button button--gold" onClick={()=>void editPhoto()}>Add photo to this frame</button>}
+              {photoEditing && exhibit.empty && !letter && !onManageFrame &&
+                <button type="button" className="button button--text" onClick={()=>show('removeFrame')}>Remove empty frame</button>}
               {photoEditing && exhibit.published && <div className="button-row">
                 <button type="button" className="button button--outline" onClick={() => void editPhoto()}>Edit photo</button>
                 <button type="button" className="button button--text" onClick={() => show('remove')}>Remove photo</button>

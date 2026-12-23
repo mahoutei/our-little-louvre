@@ -75,6 +75,10 @@ export const api = {
   },
   gallery: (token:string,action:'edit'|'move'|'frames',body:Record<string,unknown>) =>
     request<{collection:unknown}>(action==='edit'?'/galleries':'/galleries/'+action,{token,method:'POST',body}),
+  addWallFrame: (token:string,index:number) =>
+    request<{collection:unknown}>('/galleries/frames?view=gallery',{token,method:'POST',body:{index}}),
+  removeWallFrame: (token:string,id:string,updatedAt?:string) =>
+    request<{collection:unknown}>('/galleries/frames/'+encodeURIComponent(id),{token,method:'DELETE',body:{updatedAt}}),
   collection: (token: string) => request<{ collection: unknown }>('/collection', { token }),
   studio: (token: string) => request<Omit<StudioData, 'stats'>>('/studio', { token }),
   updateProfile: (token: string, name: string) =>

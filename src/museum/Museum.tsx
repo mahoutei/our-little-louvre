@@ -27,6 +27,7 @@ import { wingRoomAt, wingWalls } from './wingLayout';
 import { MapGuide, type MapHandle } from './MapGuide';
 
 type Props = {
+  onAddWallFrame?: (index:number)=>Promise<void>;
   galleries?: Collection['galleries'];
   room: Room; manifest?: Manifest; wingRooms: readonly WingAlley[];
   atriumFrames?: Collection['atriumFrames']; onOpenAtriumFrame?: (slotIndex: number) => void;
@@ -321,7 +322,7 @@ export default function Museum(props: Props) {
         </Suspense>
       </Canvas>
     </div>
-    {room === 'gallery' && <MapGuide handle={map} visible={props.active} rooms={props.galleries}
+    {room === 'gallery' && <MapGuide handle={map} onAddWallFrame={props.onAddWallFrame} visible={props.active} rooms={props.galleries}
       annex={annex} onExpand={setExpanded} />}
     <TouchControls input={input} active={active} requestFrame={requestFrame} />
     {active && <>
@@ -352,7 +353,7 @@ export default function Museum(props: Props) {
       }}>
       {locked && <kbd aria-hidden="true">E</kbd>}<Icon name={emptyFrame || showsPhoto ? 'collection' : 'letter'} />
       <span className="inspect-copy">
-        <span className="inspect-action">{emptyFrame ? 'Manage frame' : showsPhoto ? 'View photograph' : focused.id === props.manifest?.finale.exhibitId ? 'Read the letter' : 'Add photo'}</span>
+        <span className="inspect-action">{emptyFrame ? 'Manage frame' : showsPhoto ? 'View photograph' : focused.id === props.manifest?.finale.exhibitId ? 'Read the letter' : 'Manage frame'}</span>
         <span>{emptyFrame ? frameName(focused) : focused.title}</span>
       </span>
       <Icon name="arrow" />

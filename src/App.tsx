@@ -200,6 +200,12 @@ export function App() {
 
   const openExhibit = useCallback((exhibit: DisplayExhibit, letter?: boolean) => setSelection({ exhibit, letter }), []);
   const openAtriumFrame = useCallback((initialSlot: number) => setAtriumPanel({ initialSlot }), []);
+  async function addWallFrame(index:number) {
+    const token=await getToken();
+    if (!token) throw new Error('Your key has expired. Sign in again.');
+    applyCollectionChange(parseCollection((await api.addWallFrame(token,index)).collection));
+  }
+
   function applyCollectionChange(next: Collection, removed = false) {
     load.current = Promise.resolve(next);
     if (visited) setVisitWingRooms((previous) => visibleWingRooms(next.wing, previous ?? wingRooms));
@@ -289,7 +295,7 @@ export function App() {
           {menuOpen && <div className="visit-menu-backdrop" aria-hidden="true" onPointerDown={(event) => event.preventDefault()} />}
           {visited && !failed && <MuseumBoundary onFailure={failWalkthrough}>
             <Suspense fallback={null}>
-              <Museum room={room} galleries={collection?.galleries} manifest={manifest} wingRooms={visitWingRooms ?? wingRooms}
+              <Museum room={room} onAddWallFrame={demo ? undefined : addWallFrame} galleries={collection?.galleries} manifest={manifest} wingRooms={visitWingRooms ?? wingRooms}
                 revealing={revealing} onRevealEnd={finishReveal}
                 active={view === 'museum' && !revealing && !selection && !atriumPanel && !loading && !unlocking && !menuOpen} visible={view === 'museum'} reset={reset}
                 atriumFrames={atriumFrames} onOpenAtriumFrame={!demo && atriumFrames ? openAtriumFrame : undefined}

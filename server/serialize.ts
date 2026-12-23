@@ -126,7 +126,7 @@ export async function buildCollection(
     prisma.galleryRoom.findMany(),
   ]);
 
-  if (originals.length < 8) {
+  if (!originals.length) {
     throw new ApiError(503, 'The original collection has not been seeded yet. Run npm run db:seed.');
   }
 

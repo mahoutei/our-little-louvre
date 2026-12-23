@@ -5,6 +5,13 @@ import { hall } from '../../src/museum/layout';
 import { parseManifest } from '../../src/exhibits/manifest';
 import sample from '../../public/content/exhibits.json';
 
+it('reuses a removed original wall position before adding extras',()=>{
+  const anchors=sample.exhibits.map(e=>e.anchor);
+  for(const anchor of anchors.filter(a=>a!=='EXHIBIT_FINALE')){
+    expect(nextWallMount(areaForAnchor(anchor),anchors.filter(a=>a!==anchor))?.anchor).toBe(anchor);
+  }
+});
+
 it('mounts each extra frame once and stops at the safe wall limit',()=>{
   const anchors=sample.exhibits.map(e=>e.anchor);
   for (const area of [-4,-3,-2,-1]) {

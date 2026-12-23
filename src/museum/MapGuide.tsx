@@ -7,7 +7,8 @@ import './map.css';
 
 export type MapHandle = { update: (pose: Pose) => void };
 
-export function MapGuide({ handle, rooms = fixedRooms, annex, visible, onExpand }: {
+export function MapGuide({ handle, rooms = fixedRooms, annex, visible, onExpand, onAddWallFrame }: {
+  onAddWallFrame?: (index:number)=>Promise<void>;
   handle: Ref<MapHandle>; rooms?: GalleryRoom[]; annex: number[]; visible: boolean;
   onExpand: (open: boolean) => void;
 }) {
@@ -15,6 +16,21 @@ export function MapGuide({ handle, rooms = fixedRooms, annex, visible, onExpand 
   const [pose,setPose] = useState(gallery.spawn);
   const [target,setTarget] = useState<number>();
   const [visited,setVisited] = useState<number[]>([-4]);
+  const [adding,setAdding]=useState(false);
+  const [feedback,setFeedback]=useState('');
+  async function addFrame() {
+    if (!onAddWallFrame || adding) return;
+    setAdding(true);
+    setFeedback('');
+    try {
+      await onAddWallFrame(current);
+      setFeedback('Frame added. Select the empty frame to add a photo or take it down.');
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Could not add a frame. Try again.');
+    } finally {
+      setAdding(false);
+    }
+  }
   const [expanded,setExpanded] = useState(false);
   const current = areaAt(pose,annex);
   const name = (id:number) => rooms.find(r=>r.index===id)?.name;
@@ -70,13 +86,19 @@ export function MapGuide({ handle, rooms = fixedRooms, annex, visible, onExpand 
   }
   return <>
     <button type="button" className="visit-map" hidden={!visible} aria-label={'Open museum map · '+name(current)}
-      onClick={()=>{setExpanded(true);onExpand(true);dialog.current?.showModal();}}>
+      onClick={()=>{setFeedback('');setExpanded(true);onExpand(true);dialog.current?.showModal();}}>
       {plan(false)}
       <span>{name(current)}</span>
       {goal && target!==undefined && <strong><b style={{transform:'rotate('+(Math.atan2(goal.x-pose.x,pose.z-goal.z)+pose.yaw)+'rad)'}}>↑</b> {name(target)}</strong>}
     </button>
     <dialog ref={dialog} className="map-book" aria-label="Museum map" onClose={()=>{setExpanded(false);onExpand(false);}}>
       <header><h2>Museum map</h2><button type="button" onClick={()=>dialog.current?.close()}>Close</button></header>
+      {onAddWallFrame && current!==0 && current!==-5 && <>
+        <button type="button" disabled={adding} onClick={addFrame}>
+          <b>{adding?'Adding…':'+ Add wall frame'}</b> in {name(current)}
+        </button>
+        <p role="status">{feedback || 'Frames are spaced automatically. Select an empty frame in the room to remove it.'}</p>
+      </>}
       {expanded && <div className="map-scroll" ref={el=>{if(el) el.scrollLeft=(pose.x+13)*6.5-el.clientWidth/2;}}>{plan(true)}</div>}
       <p>Choose a gallery to follow its arrow.</p>
       {target!==undefined && <button type="button" onClick={()=>choose()}>Stop guiding to {name(target)}</button>}

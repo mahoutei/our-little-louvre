@@ -28,6 +28,12 @@ for (const {area, reference, bounds} of [
   }
 }
 
+const originalWalls: Record<number,number[]> = {[-4]:[2,3],[-3]:[1,7],[-2]:[6,10],[-1]:[5,9,11]};
+
 export function nextWallMount(area:number, anchors: readonly (string|null)[]) {
+  for (const number of originalWalls[area] ?? []) {
+    const anchor='EXHIBIT_'+String(number).padStart(2,'0');
+    if (!anchors.includes(anchor)) return {area,anchor,reference:anchor};
+  }
   return wallMounts.find(mount=>mount.area===area && !anchors.includes(mount.anchor));
 }

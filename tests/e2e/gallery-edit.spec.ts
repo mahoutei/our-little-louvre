@@ -62,13 +62,18 @@ async function mockGallery(page: Page, photo = galleryPhoto, wing: Wing = { capa
       wing = { capacity: 6, total: 1, alleys: [{ index: 0, remaining: 5, exhibits: [gardenPhoto(0, atriumSlotIndex, title)] }] };
       return route.fulfill({ json: { collection: collection(), slot: { alleyIndex: 0, slotIndex: atriumSlotIndex, newAlley: true, remainingInAlley: 5 } } });
     }
+    if (address.pathname==='/api/galleries/frames/'+photo.id && request.method()==='DELETE') {
+      exhibits=exhibits.filter(e=>e.id!==photo.id);
+      return route.fulfill({json:{collection:collection()}});
+    }
     if (address.pathname==='/api/galleries/frames') {
       expect(request.postDataJSON()).toEqual({index:-4});
-      const frame={...photo,id:'added-04',anchor:'EXHIBIT_04',title:'Empty frame',empty:true,published:false};
+      const frame={...photo,id:'added-04',anchor:exhibits.some(e=>e.id===photo.id)?'EXHIBIT_04':photo.anchor,title:'Empty frame',empty:true,published:false};
       exhibits.push(frame);
       return route.fulfill({json:{collection:collection()}});
     }
-    expect(address.pathname).toBe('/api/exhibits/' + photo.id);
+    const activeId=exhibits.some(e=>e.id===photo.id)?photo.id:'added-04';
+    expect(address.pathname).toBe('/api/exhibits/' + activeId);
     expect(address.searchParams.get('view')).toBe('gallery');
     if (request.method() === 'PATCH') {
       changes.saves++;
@@ -78,7 +83,7 @@ async function mockGallery(page: Page, photo = galleryPhoto, wing: Wing = { capa
           imagePath: 'curator/replacement-full.webp', thumbPath: 'curator/replacement-thumb.webp',
         });
       }
-      exhibits = exhibits.map((exhibit) => exhibit.id === photo.id ? {
+      exhibits = exhibits.map((exhibit) => exhibit.id === activeId ? {
         ...exhibit, ...fields,
         ...(replacement && { empty:false,published:true,imageUrl: '/content/photos/02.webp', thumbnailUrl: '/content/photos/02-small.webp' }),
       } : exhibit);
@@ -276,7 +281,19 @@ test('saving a photo in the walkthrough refreshes the same frame and its inspect
   expect(changes.saves).toBe(1);
   await panel.getByRole('button',{name:'Remove photo',exact:true}).click();
   await panel.getByRole('button',{name:'Confirm removal'}).click();
-  await page.getByRole('button',{name:/Add photo.*Empty frame/}).click();
+  const empty=page.getByRole('button',{name:/Manage frame.*Empty frame/});
+  await empty.click();
+  await panel.getByRole('button',{name:'Remove empty frame'}).click();
+  await panel.getByRole('button',{name:'Keep frame'}).click();
+  await panel.getByRole('button',{name:'Remove empty frame'}).click();
+  await panel.getByRole('button',{name:'Confirm removal'}).click();
+  await expect(panel).toBeHidden();
+  await expect(empty).toBeHidden();
+  await page.getByRole('button',{name:/Open museum map/}).click();
+  await panel.getByRole('button',{name:/Add wall frame/}).click();
+  await expect(panel.getByRole('status')).toContainText('Frame added');
+  await panel.getByRole('button',{name:'Close'}).click();
+  await empty.click();
   await panel.getByRole('button',{name:'Add photo to this frame'}).click();
   await expect(panel.getByLabel('Title',{exact:true})).toHaveValue('');
   await panel.getByLabel('Choose a photograph for this frame').setInputFiles('public/content/photos/02-small.webp');

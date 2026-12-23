@@ -228,9 +228,28 @@ for (const [path, action] of [['/galleries',editRoom],['/galleries/move',movePho
     const body = await readJson<Record<string,unknown>>(c);
     if (!body || typeof body !== 'object') throw new ApiError(400,'Missing gallery details.');
     await withExhibitLock(tx=>action(tx,body));
-    return c.json({collection:await buildCollection(c.get('member'),true)});
+    return c.json({collection:await buildCollection(c.get('member'),c.req.query('view')!=='gallery')});
   });
 }
+
+app.delete('/galleries/frames/:id', async c => {
+  const body=await readJson<{updatedAt?:string}>(c);
+  await withExhibitLock(async tx=>{
+    const frame=await tx.exhibit.findUnique({where:{id:c.req.param('id')}});
+    if (!frame) throw new ApiError(404,'This frame has already been removed.');
+    requireVersion(frame,body?.updatedAt);
+    if (frame.published || frame.imagePath || frame.thumbPath || frame.slug==='the-story' ||
+        frame.anchor==='EXHIBIT_FINALE' || (frame.origin==='WING' && !frame.alleyIndex)) {
+      throw new ApiError(409,'Only an empty wall frame can be removed.');
+    }
+    if (frame.origin==='WING' && frame.alleyIndex) {
+      const index=frame.alleyIndex;
+      await tx.galleryRoom.upsert({where:{index},create:{index,theme:index,name:'Gallery '+index},update:{}});
+    }
+    await tx.exhibit.delete({where:{id:frame.id}});
+  });
+  return c.json({collection:await buildCollection(c.get('member'),false)});
+});
 
 app.patch('/atrium-frames/:slotIndex', async (c) => {
   const indexParam = c.req.param('slotIndex');

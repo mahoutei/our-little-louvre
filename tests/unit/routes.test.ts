@@ -592,6 +592,25 @@ describe('private routes', () => {
     expect(state.archive).toHaveBeenCalledTimes(1);
   });
 
+  it('only takes down unchanged empty gallery walls, even with just the finale left',async()=>{
+    const path='/api/galleries/frames/exhibit-1';
+    const remove=(updatedAt=version)=>app.request(path,json({updatedAt},'DELETE'));
+    expect((await app.request(path,{method:'DELETE'})).status).toBe(401);
+    const blank={...hungExhibit,origin:'ORIGINAL',anchor:'EXHIBIT_02',alleyIndex:null,imagePath:'',thumbPath:'',published:false};
+    const finale={...blank,id:'letter',anchor:'EXHIBIT_FINALE'};
+    for(const row of [hungExhibit,{...blank,imagePath},{...blank,anchor:finale.anchor},{...blank,origin:'WING',alleyIndex:0}]){
+      state.exhibitFindUnique.mockResolvedValue(row);
+      expect((await remove()).status).toBe(409);
+    }
+    state.exhibitFindUnique.mockResolvedValue(blank);
+    expect((await remove('old')).status).toBe(409);
+    expect(state.exhibitDelete).not.toHaveBeenCalled();
+    state.exhibitFindMany.mockResolvedValueOnce([finale]).mockResolvedValueOnce([]);
+    expect((await remove()).status).toBe(200);
+    expect(state.exhibitDelete).toHaveBeenCalledWith({where:{id:'exhibit-1'}});
+    expect(state.archive).not.toHaveBeenCalled();
+  });
+
   it('adds an empty wall frame only to a real gallery behind authentication',async()=>{
     const path='/api/galleries/frames';
     expect((await app.request(path,{method:'POST'})).status).toBe(401);
